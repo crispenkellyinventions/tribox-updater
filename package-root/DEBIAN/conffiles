@@ -1,0 +1,3 @@
+/etc/pam.d/tribox-tv
+/etc/tribox-tv/launcher.ini
+/etc/tribox-tv/updater.ini

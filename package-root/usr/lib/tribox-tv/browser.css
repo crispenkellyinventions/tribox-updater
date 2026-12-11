@@ -1,0 +1,27 @@
+#tribox { background: #101113; color: #f3f4f5; }
+.topbar { background: #17191c; padding: 12px; }
+.topbar button, .pair-panel button {
+  color: #f2f3f4;
+  background: #303237;
+  border: 1px solid #666970;
+  border-radius: 7px;
+  min-height: 35px;
+  padding: 3px 10px;
+  font-size: 16px;
+}
+.topbar button:disabled { color: #777a80; background: #202124; border-color: #37393e; }
+.topbar entry {
+  color: #f2f3f4;
+  padding: 3px 12px;
+  background: #0c0d0e;
+  border: 1px solid #60636a;
+  border-radius: 7px;
+  font-size: 17px;
+}
+.topbar entry:focus, .topbar button:focus, .pair-panel button:focus { border-color: #f2f3f4; }
+.app-title { color: #f2f3f4; font-weight: 700; font-size: 16px; }
+.notice, .pair-panel { padding: 14px; color: #f2f3f4; background: #222429; }
+.pair-panel label { color: #f2f3f4; font-size: 17px; }
+progressbar trough, progressbar progress { min-height: 3px; border: 0; border-radius: 0; }
+progressbar trough { background: #303237; }
+progressbar progress { background: #bfc3c8; }

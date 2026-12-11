@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+  configure)
+    if ! getent passwd tribox-tv >/dev/null; then
+      adduser --system --group --home /var/lib/tribox-tv --shell /usr/sbin/nologin --quiet tribox-tv
+    fi
+    if ! getent passwd tribox-tv | awk -F: '$3 > 0 && $6 == "/var/lib/tribox-tv" && $7 == "/usr/sbin/nologin" { valid=1 } END { exit !valid }'; then
+      echo "Tribox: the tribox-tv account has an unexpected configuration." >&2
+      exit 1
+    fi
+    install -d -m 0700 -o tribox-tv -g tribox-tv /var/lib/tribox-tv
+
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+
+    if [ -e /etc/systemd/system/display-manager.service ] || [ -L /etc/systemd/system/display-manager.service ]; then
+      echo "Tribox: a desktop display manager is configured. Automatic startup is disabled."
+    else
+      if [ -z "${2:-}" ] || systemctl is-enabled --quiet tribox-tv.service; then
+        /usr/bin/tribox-tv-boot enable
+        systemctl enable tribox-tv.service
+      fi
+    fi
+
+    if dpkg --compare-versions "${2:-0}" lt 0.4.0; then
+      systemctl enable tribox-update.timer
+      if [ -d /run/systemd/system ]; then
+        systemctl start tribox-update.timer
+      fi
+    fi
+    ;;
+esac

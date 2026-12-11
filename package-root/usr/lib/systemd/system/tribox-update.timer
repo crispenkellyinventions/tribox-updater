@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Tribox updates at startup and hourly
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1h
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+Package: tribox-tv-update
+Version: 0.4.0
+Section: video
+Priority: optional
+Architecture: all
+Maintainer: Tribox
+Depends: adduser, apt, ca-certificates, cage, dbus-user-session, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 (>= 2.40), gstreamer1.0-alsa, gstreamer1.0-libav, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, initramfs-tools, kbd, libgl1-mesa-dri, libpam-systemd, plymouth, plymouth-label, plymouth-theme-script | plymouth-themes, python3, python3-gi, python3-pil, python3-qrcode, systemd
+Recommends: pipewire-audio | pulseaudio
+Description: Tribox television launcher and Ubuntu boot splash
+ Fullscreen Tribox launcher with a rotating chrome gear display, Video
+ Jukebox, Trit Browser, Trit Store catalog and optional phone address entry.
+ Checks GitHub for newer numbered Tribox packages and installs them automatically.

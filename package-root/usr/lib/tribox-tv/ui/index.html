@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https: http:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Tribox</title>
+  <link href="screen.css" rel="stylesheet">
+  <script src="screen.js" defer></script>
+</head>
+<body>
+  <section id="startup" class="stage" aria-label="Tribox startup">
+    <img id="splash" src="splash.png" alt="">
+    <div class="boot-meter">
+      <label id="boot-label" for="boot-progress">Starting Tribox</label>
+      <progress id="boot-progress" max="100" value="8"></progress>
+    </div>
+  </section>
+
+  <main id="home" class="stage" hidden>
+    <img id="gears" src="gears.jpg" alt="">
+    <div class="home-content">
+      <header><img src="wordmark.png" alt="Tribox"></header>
+      <nav class="apps" aria-label="Apps">
+        <button type="button" class="app" data-app="jukebox">
+          <span class="app-icon play-icon" aria-hidden="true"></span>
+          <span>Video Jukebox</span>
+        </button>
+        <button type="button" class="app" data-app="browser">
+          <span class="app-icon browser-icon" aria-hidden="true"></span>
+          <span>Trit Browser</span>
+        </button>
+        <button type="button" class="app" data-app="store">
+          <span class="app-icon store-icon" aria-hidden="true"></span>
+          <span>Trit Store</span>
+        </button>
+      </nav>
+    </div>
+  </main>
+
+  <section id="jukebox" class="stage" hidden aria-labelledby="jukebox-title">
+    <header class="app-header">
+      <button type="button" id="go-home">‹ Home</button>
+      <h1 id="jukebox-title">Video Jukebox</h1>
+    </header>
+    <div class="jukebox-layout">
+      <div class="player">
+        <video id="video-player" controls playsinline preload="metadata"></video>
+        <p id="now-playing" aria-live="polite">Choose a video from the queue.</p>
+      </div>
+      <div class="queue-panel">
+        <form id="add-form">
+          <label for="video-url">Video URL</label>
+          <div class="form-row">
+            <input id="video-url" type="url" placeholder="https://…" maxlength="2048" required>
+            <button type="submit">Add</button>
+          </div>
+        </form>
+        <p id="queue-status" role="status">Use a direct link to a video file or stream.</p>
+        <h2>Queue</h2>
+        <ol id="queue"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="store" class="stage" hidden aria-labelledby="store-title">
+    <header class="app-header">
+      <button type="button" id="store-home">‹ Home</button>
+      <h1 id="store-title">Trit Store</h1>
+    </header>
+    <div class="store-controls">
+      <input type="search" id="store-search" placeholder="Search apps" aria-label="Search apps">
+      <button type="button" id="store-refresh">Refresh</button>
+    </div>
+    <p id="store-status" role="status">Showing the catalog included with this update.</p>
+    <ul id="store-results"></ul>
+  </section>
+</body>
+</html>

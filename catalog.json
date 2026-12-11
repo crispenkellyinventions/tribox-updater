@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "id": "video-jukebox",
+      "name": "Video Jukebox",
+      "description": "Save a queue of video links and play them in order.",
+      "version": "0.3.0"
+    },
+    {
+      "id": "trit-browser",
+      "name": "Trit Browser",
+      "description": "Browse the web on your TV and use your phone to type addresses and searches.",
+      "version": "0.3.0"
+    },
+    {
+      "id": "trit-store",
+      "name": "Trit Store",
+      "description": "Browse the Tribox app catalog and check the repository for new entries.",
+      "version": "0.3.0"
+    }
+  ]
+}

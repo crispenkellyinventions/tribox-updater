@@ -1,0 +1,280 @@
+#!/usr/bin/python3
+"""Install or revert the Tribox early-boot configuration."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+
+STATE_DIR = Path("/var/lib/tribox-tv-boot")
+STATE = STATE_DIR / "changes.json"
+PLYMOUTH = Path("/etc/plymouth/plymouthd.conf")
+PLYMOUTH_HOOK = Path("/usr/share/initramfs-tools/hooks/plymouth")
+ALT_NAME = "default.plymouth"
+ALT_LINK = "/usr/share/plymouth/themes/default.plymouth"
+ALT_THEME = "/usr/share/plymouth/themes/tribox-tv/tribox-tv.plymouth"
+GRUB = Path("/etc/default/grub.d/98-tribox-tv.cfg")
+ARMBIAN = Path("/boot/armbianEnv.txt")
+EXTLINUX = [
+    Path("/boot/extlinux/extlinux.conf"),
+    Path("/boot/firmware/extlinux/extlinux.conf"),
+]
+ARGUMENTS = "quiet splash loglevel=3 logo.nologo systemd.show_status=false plymouth.ignore-serial-consoles"
+OWN_ARGUMENTS = re.compile(
+    r"(?<!\S)(?:quiet|splash|nosplash|logo\.nologo|plymouth\.ignore-serial-consoles|"
+    r"(?:loglevel|systemd\.show_status|plymouth\.enable)=[^\s]+)(?=\s|$)"
+)
+GRUB_SETTINGS = f"""# Managed by tribox-tv-boot.
+GRUB_CMDLINE_LINUX_DEFAULT="${{GRUB_CMDLINE_LINUX_DEFAULT}} {ARGUMENTS}"
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=2
+"""
+
+
+def get_text(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def write_atomic(path, text):
+    if text is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    original = path.stat() if path.exists() else None
+    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            if original:
+                if (os.geteuid(), os.getegid()) != (original.st_uid, original.st_gid):
+                    os.fchown(file.fileno(), original.st_uid, original.st_gid)
+                mode = stat.S_IMODE(original.st_mode)
+            else:
+                mode = 0o644
+            os.fchmod(file.fileno(), mode)
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def replace_key(text, name, value):
+    pattern = re.compile(rf"(?m)^{re.escape(name)}[ \t]*=[^\n]*")
+    line = f"{name}={value}"
+    if pattern.search(text):
+        return pattern.sub(lambda _: line, text)
+    return text.rstrip("\n") + ("\n" if text else "") + line + "\n"
+
+
+def boot_args(value):
+    wrapped = value.startswith('"') and value.endswith('"')
+    if wrapped:
+        value = value[1:-1]
+    remaining = OWN_ARGUMENTS.sub("", value).strip()
+    merged = remaining + (" " if remaining else "") + ARGUMENTS
+    return '"' + merged + '"' if wrapped else merged
+
+
+def armbian_settings(text):
+    current = re.search(r"(?m)^extraargs[ \t]*=([^\n]*)", text)
+    extra = current.group(1).strip() if current else ""
+    changed = replace_key(text, "extraargs", boot_args(extra))
+    return replace_key(changed, "verbosity", "1")
+
+
+def extlinux_settings(text):
+    labels = list(re.finditer(r"(?im)^\s*LABEL[ \t]+([^\s#]+)[^\n]*", text))
+    if not labels:
+        return None
+    default = re.search(r"(?im)^\s*DEFAULT[ \t]+([^\s#]+)", text)
+    start = next((i for i, label in enumerate(labels) if not default or
+                  label.group(1).lower() == default.group(1).lower()), None)
+    if start is None:
+        return None
+    start_at = labels[start].end()
+    end_at = labels[start + 1].start() if start + 1 < len(labels) else len(text)
+    block = text[start_at:end_at]
+    changed, count = re.subn(
+        r"(?im)^([ \t]*APPEND[ \t]+)([^\n]+)",
+        lambda match: match.group(1) + boot_args(match.group(2).strip()),
+        block, count=1,
+    )
+    return text[:start_at] + changed + text[end_at:] if count else None
+
+
+def plymouth_settings(old):
+    text = old or ""
+    daemon = re.search(r"(?m)^\[Daemon\][ \t]*\r?$", text)
+    if not daemon:
+        return text.rstrip("\n") + ("\n\n" if text else "") + "[Daemon]\nTheme=tribox-tv\nShowDelay=0\n"
+    first = daemon.end()
+    section = re.search(r"(?m)^\[[^\n]+\]", text[first:])
+    last = first + section.start() if section else len(text)
+    body = replace_key(text[first:last].strip("\n"), "Theme", "tribox-tv")
+    body = replace_key(body, "ShowDelay", "0")
+    return text[:first] + "\n" + body.rstrip("\n") + "\n\n" + text[last:]
+
+
+def boot_changes():
+    if ARMBIAN.is_file() and Path("/boot/boot.scr").is_file():
+        old = get_text(ARMBIAN)
+        return "Armbian", [(ARMBIAN, old, armbian_settings(old))]
+    grub = Path("/boot/grub/grub.cfg").is_file() and shutil.which("update-grub")
+    active = Path("/proc/cmdline").read_text(encoding="utf-8")
+    candidates = list({path.resolve() for path in EXTLINUX if path.is_file()})
+    if grub and ("BOOT_IMAGE=" in active or not candidates):
+        if GRUB.exists() or GRUB.is_symlink():
+            raise ValueError(f"{GRUB} already exists outside a Tribox installation")
+        return "GRUB", [(GRUB, None, GRUB_SETTINGS)]
+    if len(candidates) == 1 and not grub:
+        old = get_text(candidates[0])
+        new = extlinux_settings(old)
+        if new is not None:
+            return "extlinux", [(candidates[0], old, new)]
+    return "manual", []
+
+
+def read_state():
+    saved = get_text(STATE)
+    return json.loads(saved) if saved else None
+
+
+def run(*command):
+    subprocess.run(command, check=True)
+
+
+def alternatives():
+    result = subprocess.run(
+        ["update-alternatives", "--query", ALT_NAME], text=True, capture_output=True, check=False
+    )
+    return dict(line.split(": ", 1) for line in result.stdout.splitlines() if ": " in line)
+
+
+def set_alternative():
+    run("update-alternatives", "--install", ALT_LINK, ALT_NAME, ALT_THEME, "10")
+    run("update-alternatives", "--set", ALT_NAME, ALT_THEME)
+
+
+def restore_alternative(saved):
+    selected = alternatives().get("Value")
+    run("update-alternatives", "--remove", ALT_NAME, ALT_THEME)
+    if selected != ALT_THEME:
+        return
+    prior = saved.get("Value")
+    if saved.get("Status") == "manual" and prior and Path(prior).is_file():
+        run("update-alternatives", "--set", ALT_NAME, prior)
+    elif alternatives().get("Value"):
+        run("update-alternatives", "--auto", ALT_NAME)
+
+
+def refresh(backend):
+    if backend == "GRUB":
+        run("update-grub")
+    run("update-initramfs", "-u", "-k", "all")
+
+
+def enable():
+    saved = read_state()
+    if saved:
+        refresh(saved["backend"])
+        return
+    if not any(Path("/boot").glob("initrd.img-*")):
+        print("Tribox: no initramfs detected. The launcher splash is enabled after Ubuntu starts.")
+        return
+    backend, operations = boot_changes()
+    old = get_text(PLYMOUTH)
+    operations.append((PLYMOUTH, old, plymouth_settings(old)))
+    changes = [
+        {"path": str(path), "old": before, "new": after}
+        for path, before, after in operations if before != after
+    ]
+    use_alternatives = "default.plymouth" in (get_text(PLYMOUTH_HOOK) or "")
+    saved = {"backend": backend, "changes": changes}
+    if use_alternatives:
+        saved["alternative"] = alternatives()
+    write_atomic(STATE, json.dumps(saved, indent=2) + "\n")
+    try:
+        for change in changes:
+            write_atomic(Path(change["path"]), change["new"])
+        if use_alternatives:
+            set_alternative()
+        refresh(backend)
+    except (OSError, subprocess.CalledProcessError):
+        disable()
+        raise
+    if backend == "manual":
+        print("Tribox: bootloader needs manual kernel arguments for the early splash.")
+        print("Tribox: add these to the active boot entry: " + ARGUMENTS)
+    else:
+        print(f"Tribox: early splash configured for {backend}.")
+
+
+def undo_text(change):
+    path = Path(change["path"])
+    current = get_text(path)
+    original, applied = change["old"], change["new"]
+    if current == applied:
+        return original
+    if current == original:
+        return current
+    # Retain unrelated edits made after installing the package.
+    if current is not None and original is not None:
+        with TemporaryDirectory() as temp:
+            files = [Path(temp) / name for name in ("current", "applied", "original")]
+            for target, text in zip(files, (current, applied, original)):
+                target.write_text(text, encoding="utf-8")
+            merged = subprocess.run(
+                ["diff3", "-m", *map(str, files)], text=True, capture_output=True, check=False
+            )
+            if merged.returncode == 0:
+                return merged.stdout
+    raise ValueError(f"Restore the Tribox changes in {path} using {STATE}, then retry.")
+
+
+def disable():
+    saved = read_state()
+    if not saved:
+        return
+    restoration = [(Path(change["path"]), undo_text(change)) for change in saved["changes"]]
+    for path, text in restoration:
+        write_atomic(path, text)
+    if "alternative" in saved:
+        restore_alternative(saved["alternative"])
+    refresh(saved["backend"])
+    STATE.unlink()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["enable", "disable", "status"])
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        parser.error("run with sudo")
+    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
+    with (STATE_DIR / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.action == "enable":
+            enable()
+        elif args.action == "disable":
+            disable()
+        else:
+            saved = read_state()
+            print(f"Early splash: {saved['backend']}" if saved else "Early splash: unconfigured")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Tribox boot configuration: {error}")

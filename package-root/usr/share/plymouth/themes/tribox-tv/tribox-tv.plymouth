@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Tribox
+Description=Dark chrome Tribox startup and progress
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tribox-tv
+ScriptFile=/usr/share/plymouth/themes/tribox-tv/tribox-tv.script

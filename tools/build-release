@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+output=${1:-.}
+mkdir -p "$output"
+output=$(realpath "$output")
+project=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+source_date=$(git -C "$project" show -s --format=%ct HEAD)
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+git -C "$project" archive HEAD package-root | tar -xf - -C "$staging"
+package_root="$staging/package-root"
+version=$(awk '/^Version: / {print $2}' "$package_root/DEBIAN/control")
+
+if [[ ! "$version" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] ||
+   [[ "$version" != "$(cat "$package_root/usr/lib/tribox-tv/version.txt")" ]]; then
+  echo "The package and launcher must have the same MAJOR.MINOR.PATCH version." >&2
+  exit 1
+fi
+
+SOURCE_DATE_EPOCH="$source_date" dpkg-deb --root-owner-group -Zxz -z6 --build \
+    "$package_root" "$output/Tribox_TV_Update_$version.deb"

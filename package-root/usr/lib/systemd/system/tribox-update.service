@@ -1,0 +1,14 @@
+[Unit]
+Description=Check and install Tribox releases
+Wants=network-online.target
+After=network-online.target
+ConditionKernelCommandLine=!tribox.recovery=1
+ConditionPathExists=/etc/tribox-tv/updater.ini
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tribox-update
+StateDirectory=tribox-updater
+StateDirectoryMode=0755
+UMask=0022
+TimeoutStartSec=infinity

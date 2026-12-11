@@ -1,0 +1,114 @@
+Window.SetBackgroundTopColor(0.015, 0.015, 0.019);
+Window.SetBackgroundBottomColor(0.015, 0.015, 0.019);
+
+art_image = Image("splash.png");
+rail_image = Image("rail.png");
+fill_image = Image("fill.png");
+shade_image = Image("shade.png");
+art = Sprite();
+rail = Sprite();
+fill = Sprite();
+shade = Sprite();
+label = Sprite();
+prompt = Sprite();
+status = Sprite();
+art.SetZ(0);
+shade.SetZ(10);
+rail.SetZ(11);
+fill.SetZ(12);
+label.SetZ(13);
+prompt.SetZ(14);
+status.SetZ(15);
+progress = 0.04;
+last_width = 0;
+last_height = 0;
+label.SetImage(Image.Text("Starting Tribox", 0.94, 0.94, 0.95, 1, "Sans 15"));
+if (Plymouth.GetMode() == "shutdown")
+  label.SetImage(Image.Text("Shutting down", 0.94, 0.94, 0.95, 1, "Sans 15"));
+prompt.SetOpacity(0);
+status.SetOpacity(0);
+
+fun paint_progress() {
+  fill.SetImage(fill_image.Scale(Math.Max(1, Math.Int(bar_width * progress)), 5));
+  fill.SetX(bar_x);
+  fill.SetY(bar_y);
+}
+
+fun layout() {
+  width = Window.GetWidth();
+  height = Window.GetHeight();
+  if (width == last_width && height == last_height) return;
+  global.last_width = width;
+  global.last_height = height;
+
+  scale = Math.Max(width / art_image.GetWidth(), height / art_image.GetHeight());
+  art_width = Math.Int(art_image.GetWidth() * scale + 0.5);
+  art_height = Math.Int(art_image.GetHeight() * scale + 0.5);
+  art.SetImage(art_image.Scale(art_width, art_height));
+  art.SetX((width - art_width) / 2);
+  art.SetY((height - art_height) / 2);
+
+  global.bar_width = Math.Min(640, Math.Max(130, Math.Int(width * 0.32)));
+  global.bar_x = Math.Int((width - bar_width) / 2);
+  global.bar_y = Math.Int(height * 0.89);
+  shade.SetImage(shade_image.Scale(bar_width + 36, 58));
+  shade.SetX(bar_x - 18);
+  shade.SetY(bar_y - 40);
+  rail.SetImage(rail_image.Scale(bar_width, 5));
+  rail.SetX(bar_x);
+  rail.SetY(bar_y);
+  label.SetX(bar_x);
+  label.SetY(bar_y - 31);
+  paint_progress();
+}
+
+fun boot_progress(_time, value) {
+  global.progress = Math.Max(progress, Math.Min(1, value));
+  paint_progress();
+}
+
+fun show_prompt(text) {
+  image = Image.Text(text, 0.97, 0.97, 0.97, 1, "Sans 14");
+  prompt.SetImage(image);
+  prompt.SetX((Window.GetWidth() - image.GetWidth()) / 2);
+  prompt.SetY(bar_y - 69);
+  prompt.SetOpacity(1);
+  art.SetOpacity(0.20);
+}
+
+fun show_password(text, bullets) {
+  stars = "";
+  for (i = 0; i < Math.Min(bullets, 32); i++)
+    stars = stars + "*";
+  show_prompt(text + "  " + stars);
+}
+
+fun show_question(text, entry) {
+  show_prompt(text + "  " + entry);
+}
+
+fun show_normal() {
+  prompt.SetOpacity(0);
+  art.SetOpacity(1);
+}
+
+fun show_status(message) {
+  image = Image.Text(message, 0.93, 0.93, 0.94, 1, "Sans 12");
+  status.SetImage(image);
+  status.SetX((Window.GetWidth() - image.GetWidth()) / 2);
+  status.SetY(bar_y + 28);
+  status.SetOpacity(1);
+}
+
+fun hide_status(_message) {
+  status.SetOpacity(0);
+}
+
+layout();
+Plymouth.SetRefreshFunction(layout);
+Plymouth.SetBootProgressFunction(boot_progress);
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayQuestionFunction(show_question);
+Plymouth.SetDisplayNormalFunction(show_normal);
+Plymouth.SetDisplayMessageFunction(show_status);
+Plymouth.SetHideMessageFunction(hide_status);

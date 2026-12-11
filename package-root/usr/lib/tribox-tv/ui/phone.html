@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Trit Browser</title>
+  <style>
+    :root { color-scheme: dark; font: 17px system-ui, sans-serif; background: #111215; color: #f1f2f3; }
+    body { max-width: 490px; margin: 55px auto; padding: 0 22px; }
+    h1 { margin: 0 0 28px; font-size: 32px; }
+    label { display: block; margin: 0 0 8px; }
+    input, button { box-sizing: border-box; width: 100%; padding: 13px; font: inherit; border: 1px solid #656a73; border-radius: 7px; }
+    input { color: #f3f4f5; background: #202227; }
+    button { color: #101114; background: #eceef0; font-weight: 650; margin-top: 14px; }
+    p { color: #c9ccd0; }
+  </style>
+</head>
+<body>
+  <h1>Trit Browser</h1>
+  <form id="address">
+    <label for="text">Web address or search</label>
+    <input id="text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2048">
+    <button type="submit">Open on TV</button>
+  </form>
+  <p id="status" role="status">Type here to fill the address bar on your TV.</p>
+  <script>
+    "use strict";
+    const token = location.hash.slice(1);
+    const form = document.getElementById("address");
+    const input = document.getElementById("text");
+    const status = document.getElementById("status");
+    let timer;
+    let pendingEdit = Promise.resolve();
+    async function send(action) {
+      try {
+        const result = await fetch("/type", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-Tribox-Token": token},
+          body: JSON.stringify({action, value: input.value})
+        });
+        if (!result.ok) throw new Error("Pairing ended");
+        status.textContent = action === "open" ? "Sent to the TV." : "Typing on TV";
+      } catch (_) {
+        status.textContent = "Open Type with phone on your TV and scan the QR code again.";
+      }
+    }
+    if (!/^[A-Za-z0-9_-]{24}$/.test(token)) {
+      form.hidden = true;
+      status.textContent = "Scan the QR code from Trit Browser on your TV.";
+    }
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { pendingEdit = pendingEdit.then(() => send("edit")); }, 160);
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      clearTimeout(timer);
+      await pendingEdit;
+      await send("open");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+Tribox TV update 0.4.0
+=====================
+
+This package is intended for a board-specific Ubuntu Server ARM64 image on
+Libre Computer Tritium H5. Ubuntu must be installed and have network access
+for APT dependencies. Enable Ubuntu's Universe repository if APT cannot find
+Cage or WebKitGTK on your image.
+
+Install on the Tritium from the directory containing the package:
+
+    sudo apt update
+    sudo apt install ./Tribox_TV_Update_0.4.0.deb
+    sudo reboot
+
+On normal startup the console hands off to the Tribox Plymouth art and progress
+bar, then the animated splash and the full-screen launcher. The launcher starts
+from tty1 without a desktop session. It takes the screen on the next boot.
+Firmware output before Linux and the appearance of the transition depend on the
+board image and HDMI modesetting. The installer supports GRUB, Armbian with
+armbianEnv.txt and boot.scr, and a recognizable extlinux default entry. Run
+sudo tribox-tv-boot status to see what was detected. For a custom bootloader,
+append the following to the active Linux kernel entry:
+
+    quiet splash loglevel=3 logo.nologo systemd.show_status=false plymouth.ignore-serial-consoles
+
+If there is no initramfs or HDMI is initialized late, the animated splash and its
+status bar still appear when the launcher starts. A configured desktop display
+manager suppresses automatic activation. Ctrl+Alt+F2 or SSH provides a recovery
+login. Adding tribox.recovery=1 to the kernel command line for one boot skips the
+launcher.
+
+Use the arrow keys and Enter or a pointer to open an app. F1 returns home.
+After 45 seconds idle, the launcher chrome fades out. Press a key or move the
+pointer to restore it.
+
+Video Jukebox saves a queue of up to 40 direct video links on the box. It plays
+the next item automatically if the stream ends. Playback depends on the format
+and the link. For an existing web-based jukebox, set jukebox_url in
+/etc/tribox-tv/launcher.ini and restart tribox-tv.service.
+
+Trit Browser accepts URLs and web searches. Select Type with phone, join the
+same network with your phone, and scan the QR code to fill the address bar.
+The short-lived pairing page sends addresses and searches over the local
+network. Closing the panel or returning Home ends the session.
+
+Trit Store lists the apps that ship with Tribox and checks the GitHub
+repository configured in the [store] section of /etc/tribox-tv/launcher.ini.
+Use Refresh to recheck the catalog or search to filter by name or description.
+The included catalog is available immediately on an offline device.
+
+For a private repository, an administrator can place a GitHub token limited to
+read access for that repository's Contents in /etc/tribox-tv/github-token.
+Keep that file owned by root:tribox-tv with permissions 0640. The browser and
+QR pairing page never receive the token. Set the repository to a blank value
+to browse the included catalog without contacting GitHub.
+
+Automatic Tribox updates
+
+After boot, the Tribox updater checks GitHub, then checks again an hour
+after each run. The updater installs newer stable Tribox packages in the
+background and retries on a later check if the network is unavailable. The
+launcher reloads when the animated Home screen next goes idle.
+
+The configured repository is crispenkellyinventions/tribox-updater. For
+a private repository, create a fine-grained GitHub token with access to that
+repository only and read access to Contents. Enter it at the hidden prompt:
+
+    sudo tribox-update --set-token
+
+See whether a newer release is available and trigger a check on demand:
+
+    sudo tribox-update --check
+    sudo systemctl start tribox-update.service
+    sudo journalctl -u tribox-update.service -n 30 --no-pager
+
+Pause automatic checks with sudo systemctl disable --now tribox-update.timer.
+Resume with sudo systemctl enable --now tribox-update.timer.
+
+Check startup or recover from an SSH session:
+
+    sudo systemctl status tribox-tv.service
+    sudo journalctl -b -u tribox-tv.service
+    sudo systemctl disable --now tribox-tv.service
+    sudo systemctl start getty@tty1.service
+
+To restore the prior Ubuntu boot settings and remove the launcher:
+
+    sudo apt remove tribox-tv-update
+
+The kiosk account and its browser and video queue data are retained on removal.

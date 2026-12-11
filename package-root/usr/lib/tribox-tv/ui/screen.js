@@ -64,7 +64,7 @@ function restoreLauncher(focus = false) {
 
 function showHome() {
   clearTimeout(bootTimer);
-  splash.src = "splash.png";
+  splash.src = "gears.jpg";
   player.pause();
   startup.hidden = true;
   jukebox.hidden = true;
@@ -83,6 +83,8 @@ function finishStartup() {
 
 function initialize(settings) {
   idleSeconds = settings.idleSeconds;
+  document.getElementById("phone-pairing").hidden = !settings.phoneEnabled;
+  showPhoneQR(settings.phoneQr);
   queue = settings.queue;
   catalog = settings.catalog;
   drawQueue();
@@ -92,7 +94,28 @@ function initialize(settings) {
   finishStartup();
 }
 
+function showPhoneQR(source) {
+  const image = document.getElementById("phone-qr");
+  if (source) image.src = source;
+  else image.removeAttribute("src");
+  image.hidden = !source;
+  document.getElementById("phone-help").textContent = source
+    ? "Scan on the same Wi-Fi or network"
+    : "Waiting for Tribox to join the network";
+  const jukeboxQR = document.getElementById("jukebox-qr");
+  jukeboxQR.parentElement.hidden = !source;
+  if (source) jukeboxQR.src = source;
+  else jukeboxQR.removeAttribute("src");
+}
+
+function requestHome() {
+  if (messageHandler) send("home");
+  else showHome();
+}
+
 window.tribox = {
+  showPhoneQR,
+  addVideo,
   initialize,
   bootStatus,
   showHome,
@@ -163,7 +186,7 @@ function drawStore() {
 
 storeSearch.addEventListener("input", drawStore);
 storeRefresh.addEventListener("click", () => send("store-refresh"));
-document.getElementById("store-home").addEventListener("click", showHome);
+document.getElementById("store-home").addEventListener("click", requestHome);
 
 function finishSplash() {
   splashDone = true;
@@ -178,7 +201,7 @@ splash.addEventListener("load", () => {
 });
 splash.addEventListener("error", () => {
   if (splash.getAttribute("src") !== "splash.webp") return;
-  splash.src = "splash.png";
+  splash.src = "gears.jpg";
   finishSplash();
 });
 gears.addEventListener("error", stopMotion);
@@ -201,7 +224,7 @@ for (const eventName of ["pointermove", "pointerdown", "wheel"]) {
 document.addEventListener("keydown", event => {
   if ((!store.hidden || !jukebox.hidden) && event.key === "Escape") {
     event.preventDefault();
-    showHome();
+    requestHome();
   }
   if (!startup.hidden && startupReady && event.key === "Enter") {
     event.preventDefault();
@@ -281,10 +304,9 @@ function saveQueue() {
   drawQueue();
 }
 
-document.getElementById("add-form").addEventListener("submit", event => {
-  event.preventDefault();
+function addVideo(value) {
   let address;
-  try { address = new URL(input.value.trim()); } catch (_) {}
+  try { address = new URL(value.trim()); } catch (_) {}
   if (!address || !["https:", "http:"].includes(address.protocol) || address.username || address.password) {
     status.textContent = "Enter an HTTP or HTTPS video URL.";
     return;
@@ -298,9 +320,14 @@ document.getElementById("add-form").addEventListener("submit", event => {
     return;
   }
   queue.push(address.href);
-  input.value = "";
   saveQueue();
   status.textContent = "Added to the queue.";
+  return true;
+}
+
+document.getElementById("add-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (addVideo(input.value)) input.value = "";
 });
 
 player.addEventListener("ended", () => {
@@ -309,6 +336,6 @@ player.addEventListener("ended", () => {
 player.addEventListener("error", () => {
   if (playingIndex !== null) status.textContent = "Tribox couldn’t play this link. Try a direct video file or stream.";
 });
-document.getElementById("go-home").addEventListener("click", showHome);
+document.getElementById("go-home").addEventListener("click", requestHome);
 
 if (!messageHandler) initialize({idleSeconds: 45, queue: [], catalog: []});

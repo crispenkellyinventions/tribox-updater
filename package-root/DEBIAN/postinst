@@ -11,16 +11,24 @@ case "${1:-}" in
       exit 1
     fi
     install -d -m 0700 -o tribox-tv -g tribox-tv /var/lib/tribox-tv
+    if [ -f /var/lib/tribox-firstboot/complete ] && [ -s /var/lib/tribox-firstboot/profile.json ]; then
+      install -m 0644 /dev/null /var/lib/tribox-tv/image-setup-complete
+    fi
 
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
+      if systemctl is-active --quiet NetworkManager.service; then
+        systemctl reload NetworkManager.service || true
+      fi
     fi
 
     if [ -e /etc/systemd/system/display-manager.service ] || [ -L /etc/systemd/system/display-manager.service ]; then
       echo "Tribox: a desktop display manager is configured. Automatic startup is disabled."
     else
       if [ -z "${2:-}" ] || systemctl is-enabled --quiet tribox-tv.service; then
-        /usr/bin/tribox-tv-boot enable
+        if ! /usr/bin/tribox-tv-boot enable; then
+          echo "Tribox: early splash configuration failed. The launcher will still start." >&2
+        fi
         systemctl enable tribox-tv.service
       fi
     fi

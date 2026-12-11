@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """The fullscreen Tribox window and its separate web browsing view."""
 
+from base64 import b64encode
 from configparser import ConfigParser
 from io import BytesIO
 import json
@@ -19,7 +20,8 @@ gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, WebKit2
 import qrcode
 
-from phone import PhonePairing
+from first_run import FirstRun
+from phone import PhonePairing, lan_ip
 from store import CatalogError, fetch_catalog, parse_catalog
 
 ROOT = Path(__file__).resolve().parent
@@ -28,6 +30,7 @@ DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) /
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "tribox-tv"
 SETTINGS = Path(os.environ.get("TRIBOX_CONFIG", "/etc/tribox-tv/launcher.ini"))
 BUILD_VERSION = ROOT / "version.txt"
+IMAGE_SETUP_DONE = Path("/var/lib/tribox-tv/image-setup-complete")
 READY_VERSION = Path("/var/lib/tribox-updater/ready-version")
 
 
@@ -69,12 +72,12 @@ def urlsplit_scheme(text):
 
 def read_queue(path):
     try:
-        if path.stat().st_size > 150_000:
+        if path.stat().st_size > 40 * (2048 * 4 + 4) + 2:
             return []
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, list):
             return [address for address in data[:40] if is_web_url(address)]
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     return []
 
@@ -98,8 +101,10 @@ class Tribox:
         self.store_busy = False
         self.catalog = parse_catalog((ROOT / "catalog.json").read_bytes())
         self.pairing = None
-        self.pair_expiry = 0
+        self.pair_qr = None
         self.view_app = None
+        self.active_app = "home"
+        self.fullscreen = "--windowed" not in sys.argv
         self.queue_path = DATA / "queue.json"
         self.browser_ready = False
         self.queue = read_queue(self.queue_path)
@@ -113,6 +118,8 @@ class Tribox:
         self.window.set_name("tribox")
         self.window.set_default_size(1280, 720)
         self.window.connect("destroy", self.on_destroy)
+        if self.fullscreen:
+            self.window.connect("realize", self.hide_pointer)
         self.window.connect("key-press-event", self.on_key)
         self.stack = Gtk.Stack()
         self.window.add(self.stack)
@@ -127,6 +134,7 @@ class Tribox:
         self.ui.connect("decide-policy", self.ui_policy)
         self.ui.connect("web-process-terminated", self.on_ui_crash)
         messages = self.ui.get_user_content_manager()
+        self.hide_web_pointer(messages)
         messages.connect("script-message-received::tribox", self.on_message)
         messages.register_script_message_handler("tribox")
         self.stack.add_named(self.ui, "launcher")
@@ -135,17 +143,48 @@ class Tribox:
         self.stack.add_named(self.browser_box, "web")
         self.make_browser_toolbar()
         self.stack.set_visible_child_name("launcher")
+        self.profile_path = DATA / "owner.json"
+        self.setup = None
+        if not self.profile_path.is_file() and not IMAGE_SETUP_DONE.is_file():
+            self.setup = FirstRun(self.profile_path, self.finish_setup)
+            self.stack.add_named(self.setup, "first-run")
+            self.stack.set_visible_child_name("first-run")
         self.window.show_all()
         self.flash.hide()
         self.pair_panel.hide()
         if not self.phone_enabled:
             self.phone_button.hide()
-        if "--windowed" not in sys.argv:
+        if self.fullscreen:
             self.window.fullscreen()
-        self.ui.load_uri(HOME_PAGE)
+        if self.setup is None:
+            self.start_launcher()
         self.running_version = BUILD_VERSION.read_text(encoding="ascii").strip()
         if os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes":
             GLib.timeout_add_seconds(10, self.check_for_installed_update)
+
+    def finish_setup(self):
+        self.stack.set_visible_child_name("launcher")
+        self.stack.remove(self.setup)
+        self.setup = None
+        self.start_launcher()
+
+    def start_launcher(self):
+        self.ui.load_uri(HOME_PAGE)
+        if self.phone_enabled:
+            self.update_pairing()
+            GLib.timeout_add_seconds(10, self.update_pairing)
+
+    def hide_pointer(self, widget):
+        cursor = Gdk.Cursor.new_for_display(widget.get_display(), Gdk.CursorType.BLANK_CURSOR)
+        widget.get_window().set_cursor(cursor)
+
+    def hide_web_pointer(self, manager):
+        if self.fullscreen:
+            manager.add_style_sheet(WebKit2.UserStyleSheet.new(
+                "* { cursor: none !important; }",
+                WebKit2.UserContentInjectedFrames.ALL_FRAMES,
+                WebKit2.UserStyleLevel.USER, None, None,
+            ))
 
     def make_browser_toolbar(self):
         bar = Gtk.Box(spacing=7)
@@ -190,7 +229,7 @@ class Tribox:
         self.pair_instructions = Gtk.Label(xalign=0)
         self.pair_instructions.set_line_wrap(True)
         self.pair_panel.pack_start(self.pair_instructions, True, True, 0)
-        self.pair_panel.pack_end(entry_button("Close", lambda *_: self.close_pairing()), False, False, 0)
+        self.pair_panel.pack_end(entry_button("Close", lambda *_: self.pair_panel.hide()), False, False, 0)
         self.browser_box.pack_start(self.pair_panel, False, False, 0)
         self.pair_panel.show_all()
         self.pair_panel.set_no_show_all(True)
@@ -203,6 +242,7 @@ class Tribox:
         context = WebKit2.WebContext.new_with_website_data_manager(context_storage)
         context.connect("download-started", lambda _, download: download.cancel())
         self.browser = WebKit2.WebView.new_with_context(context)
+        self.hide_web_pointer(self.browser.get_user_content_manager())
         self.browser.set_background_color(Gdk.RGBA(0.05, 0.06, 0.07, 1))
         self.browser.get_settings().set_javascript_can_open_windows_automatically(False)
         self.browser.connect("decide-policy", self.browser_policy)
@@ -241,18 +281,13 @@ class Tribox:
         except (ValueError, TypeError, KeyError, AttributeError):
             return
         if action == "ready":
-            settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.catalog}
+            settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.catalog,
+                        "phoneEnabled": self.phone_enabled, "phoneQr": self.pair_qr}
             self.ui_script("window.tribox.initialize(" + json.dumps(settings, ensure_ascii=True) + ")")
-        elif action == "open" and data == "browser":
-            self.open_browser("browser")
-        elif action == "open" and data == "jukebox":
-            if is_web_url(self.jukebox_url):
-                self.open_browser("jukebox")
-            else:
-                self.ui_script("window.tribox.showJukebox()")
-        elif action == "open" and data == "store":
-            self.ui_script("window.tribox.showStore()")
-            self.refresh_store()
+        elif action == "open":
+            self.open_app(data)
+        elif action == "home":
+            self.go_home()
         elif action == "reload-after-update":
             if (os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes"
                     and self.view_app is None and self.update_is_ready()):
@@ -262,6 +297,26 @@ class Tribox:
         elif action == "queue" and isinstance(data, list) and len(data) <= 40:
             if all(is_web_url(address) for address in data):
                 self.save_queue(data)
+
+    def set_active_app(self, app):
+        self.active_app = app
+        if self.pairing:
+            self.pairing.set_active_app(app)
+
+    def open_app(self, app):
+        if app == "browser":
+            self.open_browser("browser")
+        elif app == "jukebox":
+            if is_web_url(self.jukebox_url):
+                self.open_browser("jukebox")
+            else:
+                self.ui_script("window.tribox.showJukebox()")
+        elif app == "store":
+            self.ui_script("window.tribox.showStore()")
+            self.refresh_store()
+        else:
+            return
+        self.set_active_app(app)
 
     def update_is_ready(self):
         try:
@@ -306,7 +361,7 @@ class Tribox:
         try:
             DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
             tmp = self.queue_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(queue), encoding="utf-8")
+            tmp.write_text(json.dumps(queue, ensure_ascii=False), encoding="utf-8")
             tmp.replace(self.queue_path)
         except OSError:
             logging.exception("Could not save the video queue")
@@ -330,10 +385,13 @@ class Tribox:
                 self.address.set_text(self.browser.get_uri())
             else:
                 self.address.set_text("")
+                if self.pairing:
+                    self.pair_panel.show()
             self.address.grab_focus()
 
     def go_home(self, *_):
-        self.close_pairing()
+        self.pair_panel.hide()
+        self.set_active_app("home")
         if self.browser_ready:
             self.browser.stop_loading()
             self.browser_progress.hide()
@@ -370,6 +428,7 @@ class Tribox:
         address = browser_address(entry.get_text())
         if address:
             self.flash.hide()
+            self.pair_panel.hide()
             self.browser.load_uri(address)
             self.browser.grab_focus()
         else:
@@ -400,59 +459,87 @@ class Tribox:
         self.flash.show()
 
     def toggle_pairing(self, *_):
-        if self.pairing:
-            self.close_pairing()
-            return
+        if self.pair_panel.get_visible():
+            self.pair_panel.hide()
+        elif self.pairing:
+            self.pair_panel.show()
+        else:
+            self.update_pairing()
+            if self.pairing:
+                self.pair_panel.show()
+            else:
+                self.notice("Connect Tribox and your phone to the same network, then try again.")
+
+    def update_pairing(self):
         try:
-            self.pairing = PhonePairing(self.phone_event, self.phone_ip, ROOT / "ui" / "phone.html")
-            code = qrcode.QRCode(box_size=5, border=3)
+            address = lan_ip(self.phone_ip)
+            if self.pairing and self.pairing.address == address:
+                return GLib.SOURCE_CONTINUE
+            self.close_pairing()
+            self.pairing = PhonePairing(self.phone_event, address, ROOT / "ui")
+            self.pairing.set_active_app(self.active_app)
+            code = qrcode.QRCode(box_size=4, border=4)
             code.add_data(self.pairing.url)
             pixels = BytesIO()
             code.make_image(fill_color="black", back_color="white").save(pixels, format="PNG")
+            data = pixels.getvalue()
+            self.pair_qr = "data:image/png;base64," + b64encode(data).decode("ascii")
             image = GdkPixbuf.PixbufLoader.new_with_type("png")
-            image.write(pixels.getvalue())
+            image.write(data)
             image.close()
             self.pair_image.set_from_pixbuf(image.get_pixbuf())
-        except (OSError, ValueError, GLib.Error):
-            self.close_pairing()
-            self.notice("Connect Tribox and your phone to the same network, then try again.")
-            return
-        self.pair_instructions.set_text(
-            "Scan with your phone while it’s on the same network. "
-            "You can type an address or search and open it on the TV."
-        )
-        self.pair_panel.show_all()
-        self.pair_panel.show()
-        self.pair_expiry = GLib.timeout_add_seconds(600, self.expire_pairing)
-
-    def expire_pairing(self):
-        self.pair_expiry = 0
-        self.close_pairing()
-        return GLib.SOURCE_REMOVE
+            self.pair_instructions.set_text(
+                "Scan with a phone on the same network to open Tribox Remote."
+            )
+        except (OSError, ValueError, GLib.Error) as error:
+            if self.pairing:
+                logging.info("Tribox Remote connection ended: %s", error)
+                self.close_pairing()
+        self.ui_script("window.tribox?.showPhoneQR(" + json.dumps(self.pair_qr) + ")")
+        return GLib.SOURCE_CONTINUE
 
     def close_pairing(self):
-        if self.pair_expiry:
-            GLib.source_remove(self.pair_expiry)
-            self.pair_expiry = 0
         if self.pairing:
             self.pairing.close()
             self.pairing = None
+        self.pair_qr = None
         self.pair_panel.hide()
 
     def phone_event(self, token, action, value):
         GLib.idle_add(self.apply_phone_event, token, action, value)
 
     def apply_phone_event(self, token, action, value):
-        if self.pairing and token == self.pairing.token and self.view_app == "browser":
+        if not self.pairing or token != self.pairing.token:
+            return GLib.SOURCE_REMOVE
+        if action == "home":
+            self.go_home()
+        elif action == "app":
+            if value != self.active_app:
+                if self.active_app != "home":
+                    self.go_home()
+                self.open_app(value)
+        elif action == "open":
+            if self.view_app != "browser":
+                self.go_home()
+                self.open_app("browser")
             self.address.set_text(value)
-            if action == "open":
-                self.on_address(self.address)
+            self.on_address(self.address)
+        elif action == "edit" and self.view_app == "browser":
+            self.address.set_text(value)
+        elif action == "queue-video" and is_web_url(value):
+            if self.active_app != "jukebox" or self.view_app:
+                self.go_home()
+                self.ui_script("window.tribox.showJukebox()")
+                self.set_active_app("jukebox")
+            self.ui_script("window.tribox.addVideo(" + json.dumps(value, ensure_ascii=True) + ")")
         return GLib.SOURCE_REMOVE
 
     def on_key(self, _window, event):
+        if self.setup is not None:
+            return False
         if event.keyval == Gdk.KEY_F1 or (event.keyval == Gdk.KEY_Escape and self.view_app):
-            if self.pairing and event.keyval == Gdk.KEY_Escape:
-                self.close_pairing()
+            if self.pair_panel.get_visible() and event.keyval == Gdk.KEY_Escape:
+                self.pair_panel.hide()
             else:
                 self.go_home()
             return True

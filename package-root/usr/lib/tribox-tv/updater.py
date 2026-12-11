@@ -243,7 +243,10 @@ def recover_pending(current):
         version = (STATE / "pending-version").read_text(encoding="ascii").strip()
     except FileNotFoundError:
         return current
-    if VERSION.fullmatch(version) and version == current.version:
+    if not VERSION.fullmatch(version) or is_newer(current.version, version):
+        (STATE / "pending-version").unlink(missing_ok=True)
+        return current
+    if version == current.version:
         if current.status in RECOVERABLE:
             logging.info("Resuming configuration of Tribox %s.", version)
             command("/usr/bin/dpkg", "--force-confold", "--configure", PACKAGE)

@@ -146,6 +146,8 @@ h2 { font-size: 1.18em; }
 .form-row { display: flex; gap: .65em; }
 .form-row input { flex: 1; width: 0; color: inherit; padding: .54em .68em; background: #0b0c0e; border: 1px solid #555960; border-radius: 7px; }
 #queue-status { color: #c6c9ce; font-size: .9em; min-height: 1.25em; }
+.jukebox-remote { display: flex; align-items: center; gap: .65em; margin: .65em 0; font-size: .9em; }
+.jukebox-remote img { width: 104px; height: 104px; image-rendering: pixelated; }
 #queue { margin: .7em 0 0; padding: 0; list-style: none; }
 #queue li { display: flex; align-items: center; gap: .5em; margin-bottom: .55em; }
 #queue li button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; white-space: nowrap; }
@@ -180,3 +182,19 @@ h2 { font-size: 1.18em; }
   .apps { flex-wrap: wrap; }
   .app { font-size: 16px; min-height: 52px; }
 }
+
+#phone-pairing {
+  position: absolute;
+  top: clamp(12px, 4vh, 56px);
+  right: var(--gutter);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 10px 13px;
+  border: 1px solid #72757b;
+  border-radius: 10px;
+  background: #101114f5;
+  text-align: center;
+  font-size: clamp(12px, 1.2vw, 21px);
+}
+#phone-qr { display: block; width: min(22vh, 176px); height: auto; image-rendering: pixelated; }

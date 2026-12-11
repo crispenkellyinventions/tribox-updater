@@ -187,6 +187,13 @@ def refresh(backend):
 def enable():
     saved = read_state()
     if saved:
+        # A failed refresh can leave the rollback record after files were restored.
+        for change in saved["changes"]:
+            path = Path(change["path"])
+            if get_text(path) == change["old"]:
+                write_atomic(path, change["new"])
+        if "alternative" in saved and alternatives().get("Value") == saved["alternative"].get("Value"):
+            set_alternative()
         refresh(saved["backend"])
         return
     if not any(Path("/boot").glob("initrd.img-*")):

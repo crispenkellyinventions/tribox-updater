@@ -1,3 +1,4 @@
 /etc/pam.d/tribox-tv
 /etc/tribox-tv/launcher.ini
 /etc/tribox-tv/updater.ini
+/etc/NetworkManager/conf.d/90-tribox-wifi.conf

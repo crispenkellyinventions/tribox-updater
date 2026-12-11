@@ -71,5 +71,7 @@ def fetch_catalog(repository, path):
         if error.code in (401, 403, 404):
             raise CatalogError("GitHub catalog unavailable. Check repository access.") from error
         raise CatalogError("GitHub could not load the app catalog.") from error
+    except UnicodeError as error:
+        raise CatalogError("The GitHub access token file is invalid.") from error
     except (URLError, OSError) as error:
         raise CatalogError("Could not reach the catalog. Check the network connection.") from error

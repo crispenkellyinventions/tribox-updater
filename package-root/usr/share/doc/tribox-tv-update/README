@@ -1,4 +1,4 @@
-Tribox TV update 0.4.0
+Tribox TV update 0.4.3
 =====================
 
 This package is intended for a board-specific Ubuntu Server ARM64 image on
@@ -9,7 +9,7 @@ Cage or WebKitGTK on your image.
 Install on the Tritium from the directory containing the package:
 
     sudo apt update
-    sudo apt install ./Tribox_TV_Update_0.4.0.deb
+    sudo apt install ./Tribox_TV_Update_0.4.3.deb
     sudo reboot
 
 On normal startup the console hands off to the Tribox Plymouth art and progress
@@ -29,19 +29,22 @@ manager suppresses automatic activation. Ctrl+Alt+F2 or SSH provides a recovery
 login. Adding tribox.recovery=1 to the kernel command line for one boot skips the
 launcher.
 
-Use the arrow keys and Enter or a pointer to open an app. F1 returns home.
-After 45 seconds idle, the launcher chrome fades out. Press a key or move the
-pointer to restore it.
+Scan the Tribox Remote QR code from the TV home screen with your phone on
+the same local network. Tap an app tile to open the app on the TV. TV Home
+returns to the launcher. The mouse pointer is hidden in fullscreen mode.
+Arrow keys and Enter still work, and F1 returns home. After 45 seconds idle,
+the app tiles fade out on the TV, and the QR code stays available.
 
 Video Jukebox saves a queue of up to 40 direct video links on the box. It plays
 the next item automatically if the stream ends. Playback depends on the format
 and the link. For an existing web-based jukebox, set jukebox_url in
 /etc/tribox-tv/launcher.ini and restart tribox-tv.service.
 
-Trit Browser accepts URLs and web searches. Select Type with phone, join the
-same network with your phone, and scan the QR code to fill the address bar.
-The short-lived pairing page sends addresses and searches over the local
-network. Closing the panel or returning Home ends the session.
+Both link fields are available when the remote connects. Enter a URL or web
+search under Trit Browser and tap Open on TV. Paste a direct video URL under
+Video Jukebox and tap Add to queue. The QR code gives access to the remote for
+this launcher session over local HTTP. Restarting the launcher or changing its
+network address requires a fresh scan.
 
 Trit Store lists the apps that ship with Tribox and checks the GitHub
 repository configured in the [store] section of /etc/tribox-tv/launcher.ini.

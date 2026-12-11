@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https: http:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https: http:; img-src 'self' file: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Tribox</title>
   <link href="screen.css" rel="stylesheet">
   <script src="screen.js" defer></script>
 </head>
 <body>
   <section id="startup" class="stage" aria-label="Tribox startup">
-    <img id="splash" src="splash.png" alt="">
+    <img id="splash" src="gears.jpg" alt="">
     <div class="boot-meter">
       <label id="boot-label" for="boot-progress">Starting Tribox</label>
       <progress id="boot-progress" max="100" value="8"></progress>
@@ -36,6 +36,11 @@
         </button>
       </nav>
     </div>
+    <aside id="phone-pairing" hidden>
+      <img id="phone-qr" width="176" height="176" alt="QR code for Tribox Remote" hidden>
+      <strong>Tribox Remote</strong>
+      <span id="phone-help"></span>
+    </aside>
   </main>
 
   <section id="jukebox" class="stage" hidden aria-labelledby="jukebox-title">
@@ -57,6 +62,10 @@
           </div>
         </form>
         <p id="queue-status" role="status">Use a direct link to a video file or stream.</p>
+        <figure class="jukebox-remote" hidden>
+          <img id="jukebox-qr" width="104" height="104" alt="QR code for Tribox Remote">
+          <figcaption>Scan to add a video from your phone.</figcaption>
+        </figure>
         <h2>Queue</h2>
         <ol id="queue"></ol>
       </div>

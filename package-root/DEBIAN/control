@@ -1,5 +1,5 @@
 Package: tribox-tv-update
-Version: 0.4.0
+Version: 0.4.1
 Section: video
 Priority: optional
 Architecture: all
@@ -8,5 +8,5 @@ Depends: adduser, apt, ca-certificates, cage, dbus-user-session, gir1.2-gtk-3.0,
 Recommends: pipewire-audio | pulseaudio
 Description: Tribox television launcher and Ubuntu boot splash
  Fullscreen Tribox launcher with a rotating chrome gear display, Video
- Jukebox, Trit Browser, Trit Store catalog and optional phone address entry.
+ Jukebox, Trit Browser, Trit Store catalog and a paired phone remote.
  Checks GitHub for newer numbered Tribox packages and installs them automatically.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https: http:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https: http:; img-src 'self' file: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Tribox</title>
   <link href="screen.css" rel="stylesheet">
   <script src="screen.js" defer></script>
@@ -36,6 +36,11 @@
         </button>
       </nav>
     </div>
+    <aside id="phone-pairing" hidden>
+      <img id="phone-qr" width="176" height="176" alt="QR code for Tribox Remote" hidden>
+      <strong>Tribox Remote</strong>
+      <span id="phone-help"></span>
+    </aside>
   </main>
 
   <section id="jukebox" class="stage" hidden aria-labelledby="jukebox-title">

@@ -83,6 +83,8 @@ function finishStartup() {
 
 function initialize(settings) {
   idleSeconds = settings.idleSeconds;
+  document.getElementById("phone-pairing").hidden = !settings.phoneEnabled;
+  showPhoneQR(settings.phoneQr);
   queue = settings.queue;
   catalog = settings.catalog;
   drawQueue();
@@ -92,7 +94,23 @@ function initialize(settings) {
   finishStartup();
 }
 
+function showPhoneQR(source) {
+  const image = document.getElementById("phone-qr");
+  if (source) image.src = source;
+  else image.removeAttribute("src");
+  image.hidden = !source;
+  document.getElementById("phone-help").textContent = source
+    ? "Scan on the same Wi-Fi or network"
+    : "Waiting for Tribox to join the network";
+}
+
+function requestHome() {
+  if (messageHandler) send("home");
+  else showHome();
+}
+
 window.tribox = {
+  showPhoneQR,
   initialize,
   bootStatus,
   showHome,
@@ -163,7 +181,7 @@ function drawStore() {
 
 storeSearch.addEventListener("input", drawStore);
 storeRefresh.addEventListener("click", () => send("store-refresh"));
-document.getElementById("store-home").addEventListener("click", showHome);
+document.getElementById("store-home").addEventListener("click", requestHome);
 
 function finishSplash() {
   splashDone = true;
@@ -201,7 +219,7 @@ for (const eventName of ["pointermove", "pointerdown", "wheel"]) {
 document.addEventListener("keydown", event => {
   if ((!store.hidden || !jukebox.hidden) && event.key === "Escape") {
     event.preventDefault();
-    showHome();
+    requestHome();
   }
   if (!startup.hidden && startupReady && event.key === "Enter") {
     event.preventDefault();
@@ -309,6 +327,6 @@ player.addEventListener("ended", () => {
 player.addEventListener("error", () => {
   if (playingIndex !== null) status.textContent = "Tribox couldn’t play this link. Try a direct video file or stream.";
 });
-document.getElementById("go-home").addEventListener("click", showHome);
+document.getElementById("go-home").addEventListener("click", requestHome);
 
 if (!messageHandler) initialize({idleSeconds: 45, queue: [], catalog: []});

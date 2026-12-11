@@ -180,3 +180,19 @@ h2 { font-size: 1.18em; }
   .apps { flex-wrap: wrap; }
   .app { font-size: 16px; min-height: 52px; }
 }
+
+#phone-pairing {
+  position: absolute;
+  top: clamp(12px, 4vh, 56px);
+  right: var(--gutter);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 10px 13px;
+  border: 1px solid #72757b;
+  border-radius: 10px;
+  background: #101114f5;
+  text-align: center;
+  font-size: clamp(12px, 1.2vw, 21px);
+}
+#phone-qr { display: block; width: min(22vh, 176px); height: auto; image-rendering: pixelated; }

@@ -29,19 +29,22 @@ manager suppresses automatic activation. Ctrl+Alt+F2 or SSH provides a recovery
 login. Adding tribox.recovery=1 to the kernel command line for one boot skips the
 launcher.
 
-Use the arrow keys and Enter or a pointer to open an app. F1 returns home.
-After 45 seconds idle, the launcher chrome fades out. Press a key or move the
-pointer to restore it.
+Scan the Tribox Remote QR code from the TV home screen with your phone on
+the same local network. Tap an app tile to open the app on the TV. TV Home
+returns to the launcher. The mouse pointer is hidden in fullscreen mode.
+Arrow keys and Enter still work, and F1 returns home. After 45 seconds idle,
+the app tiles fade out on the TV, and the QR code stays available.
 
 Video Jukebox saves a queue of up to 40 direct video links on the box. It plays
 the next item automatically if the stream ends. Playback depends on the format
 and the link. For an existing web-based jukebox, set jukebox_url in
 /etc/tribox-tv/launcher.ini and restart tribox-tv.service.
 
-Trit Browser accepts URLs and web searches. Select Type with phone, join the
-same network with your phone, and scan the QR code to fill the address bar.
-The short-lived pairing page sends addresses and searches over the local
-network. Closing the panel or returning Home ends the session.
+Trit Browser accepts URLs and web searches from the remote. After opening
+Trit Browser, type in the phone’s address field and tap Open on TV. The QR
+code gives access to remote controls for this launcher session. Tribox serves
+the remote over the local network using HTTP. Restarting the launcher or
+changing its network address requires a fresh scan.
 
 Trit Store lists the apps that ship with Tribox and checks the GitHub
 repository configured in the [store] section of /etc/tribox-tv/launcher.ini.

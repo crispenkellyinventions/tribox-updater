@@ -1,9 +1,10 @@
-"""Temporary same-network phone input for the Trit Browser address bar."""
+"""Paired same-network controls for the Tribox launcher and browser."""
 
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 import json
+import re
 import secrets
 import socket
 from threading import Thread
@@ -18,6 +19,16 @@ def lan_ip(preferred):
     if IPv4Address(address).is_loopback:
         raise OSError("No LAN address")
     return address
+
+
+APP_TILE_MARKUP = re.compile(r'<nav class="apps" aria-label="Apps">.*?</nav>', re.DOTALL)
+ASSETS = {
+    "/screen.css": ("screen.css", "text/css; charset=utf-8"),
+    "/phone.css": ("phone.css", "text/css; charset=utf-8"),
+    "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
+    "/wordmark.png": ("wordmark.png", "image/png"),
+    "/gears.jpg": ("gears.jpg", "image/jpeg"),
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -36,24 +47,42 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+                         "base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
 
+    def authorized(self):
+        token = self.headers.get("X-Tribox-Token", "")
+        return secrets.compare_digest(token.encode("utf-8"), self.server.token.encode("ascii"))
+
     def do_GET(self):
-        if self.path == "/" and self.headers.get("Host") == self.server.expected_host:
-            self.reply(200, self.server.page, "text/html; charset=utf-8")
+        server = self.server
+        if self.headers.get("Host") != server.expected_host:
+            self.reply(404)
+        elif self.path == "/":
+            self.reply(200, server.page, "text/html; charset=utf-8")
+        elif self.path in server.assets:
+            data, mime = server.assets[self.path]
+            self.reply(200, data, mime)
+        elif self.path == "/state":
+            if self.authorized():
+                body = json.dumps({"app": server.active_app}).encode("ascii")
+                self.reply(200, body, "application/json")
+            else:
+                self.reply(403)
         else:
             self.reply(404)
 
     def do_POST(self):
         server = self.server
-        token = self.headers.get("X-Tribox-Token", "")
-        if self.path != "/type":
+        if self.path != "/control":
             self.reply(404)
             return
         if (self.headers.get("Host") != server.expected_host
                 or self.headers.get("Origin") != "http://" + server.expected_host
-                or not secrets.compare_digest(token.encode("utf-8"), server.token.encode("ascii"))):
+                or not self.authorized()):
             self.reply(403)
             return
         try:
@@ -63,7 +92,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             event = json.loads(self.rfile.read(size))
             action, value = event["action"], event["value"]
-            if action not in ("edit", "open") or not isinstance(value, str) or len(value) > 2048:
+            if not isinstance(value, str) or len(value) > 2048:
+                raise ValueError
+            if action == "app":
+                if value not in server.apps:
+                    raise ValueError
+            elif action == "home":
+                if value:
+                    raise ValueError
+            elif action not in ("edit", "open") or "\x00" in value:
                 raise ValueError
         except (ValueError, TypeError, KeyError, OSError):
             self.reply(400)
@@ -73,13 +110,23 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class PhonePairing:
-    def __init__(self, notify, preferred, page):
-        source = page.read_bytes()
-        address = lan_ip(preferred)
+    def __init__(self, notify, address, ui):
+        source = (ui / "phone.html").read_text(encoding="utf-8")
+        launcher = (ui / "index.html").read_text(encoding="utf-8")
+        tiles = APP_TILE_MARKUP.search(launcher)
+        if tiles is None:
+            raise ValueError("The launcher app tiles are missing")
+        markup = tiles.group()
+        self.address = address
+        assets = {path: ((ui / name).read_bytes(), mime)
+                  for path, (name, mime) in ASSETS.items()}
         self.token = secrets.token_urlsafe(18)
         self.server = ThreadingHTTPServer((address, 0), Handler)
         self.server.expected_host = f"{address}:{self.server.server_port}"
-        self.server.page = source
+        self.server.page = source.replace("<!-- app tiles -->", markup).encode("utf-8")
+        self.server.assets = assets
+        self.server.apps = frozenset(re.findall(r'data-app="([a-z-]+)"', markup))
+        self.server.active_app = "home"
         self.server.notify = notify
         self.server.token = self.token
         self.url = f"http://{self.server.expected_host}/#{self.token}"
@@ -89,6 +136,9 @@ class PhonePairing:
             daemon=True,
         )
         self.thread.start()
+
+    def set_active_app(self, app):
+        self.server.active_app = app
 
     def close(self):
         self.server.shutdown()

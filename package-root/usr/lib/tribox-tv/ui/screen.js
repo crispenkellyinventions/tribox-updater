@@ -127,12 +127,14 @@ window.tribox = {
     stopMotion();
   },
   showJukebox() {
+    const opening = jukebox.hidden;
     clearTimeout(idleTimer);
     stopMotion();
     home.hidden = true;
     store.hidden = true;
     jukebox.hidden = false;
     input.focus();
+    if (opening && queue.length) playAt(0);
   },
   showStore() {
     clearTimeout(idleTimer);
@@ -290,8 +292,10 @@ function clearPlayer() {
 function playAt(index) {
   playingIndex = index;
   player.src = queue[index];
-  player.play().catch(() => {
-    if (playingIndex === index) status.textContent = "Press Play if playback did not start.";
+  player.play().catch(error => {
+    if (!jukebox.hidden && playingIndex === index && error.name !== "AbortError") {
+      status.textContent = "Press Play if playback did not start.";
+    }
   });
   nowPlaying.textContent = videoTitle(queue[index]);
   status.textContent = "";
@@ -322,6 +326,7 @@ function addVideo(value) {
   queue.push(address.href);
   saveQueue();
   status.textContent = "Added to the queue.";
+  if (!jukebox.hidden && queue.length === 1) playAt(0);
   return true;
 }
 

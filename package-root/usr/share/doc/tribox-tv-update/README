@@ -1,4 +1,4 @@
-Tribox TV update 0.4.3
+Tribox TV update 0.4.4
 =====================
 
 This package is intended for a board-specific Ubuntu Server ARM64 image on
@@ -9,7 +9,7 @@ Cage or WebKitGTK on your image.
 Install on the Tritium from the directory containing the package:
 
     sudo apt update
-    sudo apt install ./Tribox_TV_Update_0.4.3.deb
+    sudo apt install ./Tribox_TV_Update_0.4.4.deb
     sudo reboot
 
 On normal startup the console hands off to the Tribox Plymouth art and progress
@@ -35,8 +35,9 @@ returns to the launcher. The mouse pointer is hidden in fullscreen mode.
 Arrow keys and Enter still work, and F1 returns home. After 45 seconds idle,
 the app tiles fade out on the TV, and the QR code stays available.
 
-Video Jukebox saves a queue of up to 40 direct video links on the box. It plays
-the next item automatically if the stream ends. Playback depends on the format
+Video Jukebox saves a queue of up to 40 direct video links on the box. It starts
+at the beginning when opened and plays the next item when a video ends. Adding
+the first video to an open, empty queue starts playback. Playback depends on the format
 and the link. For an existing web-based jukebox, set jukebox_url in
 /etc/tribox-tv/launcher.ini and restart tribox-tv.service.
 

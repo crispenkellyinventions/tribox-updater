@@ -24,6 +24,7 @@ class SettingsPanel(Gtk.Box):
         self.networks = []
         self.wifi_enabled = None
         self.busy = False
+        self.dialog = None
         self.get_style_context().add_class("first-run")
         self.get_style_context().add_class("settings-panel")
 
@@ -50,13 +51,20 @@ class SettingsPanel(Gtk.Box):
         self.select = Gtk.ComboBoxText()
         self.select.connect("changed", self.select_network)
         self.form.pack_start(self.select, False, False, 0)
+        self.select.connect("focus-out-event", lambda *_: self.finish_network_choice())
+        self.network_hint = self.label("Use ↑ or ↓ to choose a network, then press OK.")
+        self.network_hint.set_no_show_all(True)
         self.password = Gtk.Entry(visibility=False, max_length=64)
         self.password.set_placeholder_text("Wi-Fi password")
         self.password.get_accessible().set_name("Wi-Fi password")
         self.password.connect("activate", self.connect_wifi)
         self.form.pack_start(self.password, False, False, 0)
         self.connect_button = self.button(self.form, "Connect", self.connect_wifi)
-        self.form.pack_start(OnScreenKeyboard(self.password), False, False, 0)
+        self.keyboard = OnScreenKeyboard(self.password)
+        self.password.set_no_show_all(True)
+        self.keyboard.show_all()
+        self.keyboard.set_no_show_all(True)
+        self.form.pack_start(self.keyboard, False, False, 0)
         self.network_status = self.label("")
         self.select_network()
 
@@ -147,6 +155,7 @@ class SettingsPanel(Gtk.Box):
         self.radio.set_label("Disable Wi-Fi" if self.wifi_enabled else "Enable Wi-Fi")
         self.radio.set_sensitive(available)
         self.scan.set_sensitive(available and bool(self.wifi_enabled))
+        self.finish_network_choice()
         self.select.remove_all()
         self.select.append_text("Choose a Wi-Fi network")
         for strength, ssid, security, _, _ in self.networks:
@@ -171,8 +180,39 @@ class SettingsPanel(Gtk.Box):
     def select_network(self, *_):
         index = self.select.get_active()
         self.password.set_text("")
-        self.password.set_sensitive(index > 0 and bool(self.networks[index - 1][2]))
+        secured = index > 0 and bool(self.networks[index - 1][2])
+        self.password.set_visible(secured)
+        self.keyboard.set_visible(secured)
         self.connect_button.set_sensitive(index > 0)
+
+    def finish_network_choice(self):
+        self.network_hint.hide()
+        self.select.get_style_context().remove_class("remote-adjusting")
+        return False
+
+    def navigate_network(self, command):
+        focus = self.get_toplevel().get_focus()
+        if not self.select.is_sensitive() or focus is None or not (
+            focus == self.select or focus.is_ancestor(self.select)
+        ):
+            return False
+        if command == "select":
+            if self.network_hint.get_visible():
+                self.finish_network_choice()
+            else:
+                self.select.get_style_context().add_class("remote-adjusting")
+                self.network_hint.show()
+            return True
+        if not self.network_hint.get_visible():
+            return False
+        if command == "back":
+            self.finish_network_choice()
+        elif command in ("up", "down"):
+            step = -1 if command == "up" else 1
+            self.select.set_active(max(0, min(len(self.networks), self.select.get_active() + step)))
+        else:
+            return False
+        return True
 
     def toggle_wifi(self, *_):
         enabled = not self.wifi_enabled
@@ -223,8 +263,13 @@ class SettingsPanel(Gtk.Box):
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Reboot" if method == "Reboot" else "Shut down", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        response = dialog.run()
-        dialog.destroy()
+        self.dialog = dialog
+        dialog.get_widget_for_response(Gtk.ResponseType.CANCEL).grab_focus()
+        try:
+            response = dialog.run()
+        finally:
+            self.dialog = None
+            dialog.destroy()
         if response != Gtk.ResponseType.OK:
             return
 

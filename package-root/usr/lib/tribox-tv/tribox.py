@@ -107,6 +107,63 @@ def entry_button(label, callback):
     return button
 
 
+DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+
+def native_controls(parent):
+    for child in parent.get_children():
+        if not (child.get_visible() and child.is_sensitive() and child.get_mapped()):
+            continue
+        if isinstance(child, (Gtk.Button, Gtk.Entry, Gtk.ComboBox)):
+            if min(child.get_allocated_width(), child.get_allocated_height()) > 1:
+                yield child
+        elif isinstance(child, Gtk.Container):
+            yield from native_controls(child)
+
+
+def focus_native(window, controls, command):
+    controls = list(controls)
+    if not controls:
+        return
+    focus = window.get_focus()
+    current = next((widget for widget in controls if focus is not None
+                    and (focus == widget or focus.is_ancestor(widget))), None)
+    if current is None:
+        controls[0].grab_focus()
+        return
+    if command == "select":
+        if isinstance(current, Gtk.Button):
+            current.clicked()
+        elif isinstance(current, Gtk.Entry):
+            current.activate()
+        return
+
+    def bounds(widget):
+        left, top = widget.translate_coordinates(window, 0, 0)
+        return left, top, widget.get_allocated_width(), widget.get_allocated_height()
+
+    x, y = DIRECTIONS[command]
+    left, top, width, height = bounds(current)
+    best, best_score = current, float("inf")
+    for widget in controls:
+        other_left, other_top, other_width, other_height = bounds(widget)
+        dx = other_left + other_width / 2 - left - width / 2
+        dy = other_top + other_height / 2 - top - height / 2
+        forward = dx * x + dy * y
+        if forward <= 1:
+            continue
+        aligned = (other_top < top + height and other_top + other_height > top if x
+                   else other_left < left + width and other_left + other_width > left)
+        score = forward + abs(dx * y + dy * x) * (1 if aligned else 3)
+        if score < best_score:
+            best, best_score = widget, score
+    best.grab_focus()
+    viewport = best.get_ancestor(Gtk.Viewport)
+    if viewport:
+        _, offset = best.translate_coordinates(viewport.get_child(), 0, 0)
+        viewport.get_vadjustment().clamp_page(offset, offset + best.get_allocated_height())
+
+
 class Tribox:
     def __init__(self):
         self.settings = ConfigParser(interpolation=None)
@@ -232,7 +289,10 @@ class Tribox:
         self.address.set_placeholder_text("Enter an address or search")
         self.address.connect("activate", self.on_address)
         bar.pack_start(self.address, True, True, 0)
-        self.phone_button = entry_button("Type with phone", self.toggle_pairing)
+        self.address_go = entry_button("Go", lambda *_: self.on_address(self.address))
+        bar.pack_start(self.address_go, False, False, 0)
+        self.phone_button = entry_button("Remote", self.toggle_pairing)
+        self.phone_button.set_tooltip_text("Show the phone remote QR code")
         bar.pack_start(self.phone_button, False, False, 0)
         self.browser_progress = Gtk.ProgressBar()
         self.browser_box.pack_start(self.browser_progress, False, False, 0)
@@ -251,7 +311,8 @@ class Tribox:
         self.pair_instructions = Gtk.Label(xalign=0)
         self.pair_instructions.set_line_wrap(True)
         self.pair_panel.pack_start(self.pair_instructions, True, True, 0)
-        self.pair_panel.pack_end(entry_button("Close", lambda *_: self.pair_panel.hide()), False, False, 0)
+        self.pair_close = entry_button("Close", self.hide_pair_panel)
+        self.pair_panel.pack_end(self.pair_close, False, False, 0)
         self.browser_box.pack_start(self.pair_panel, False, False, 0)
         self.pair_panel.show_all()
         self.pair_panel.set_no_show_all(True)
@@ -331,6 +392,10 @@ class Tribox:
             self.pairing.set_active_app(app)
 
     def open_app(self, app):
+        if app not in ("browser", "jukebox", "settings", "store") or app == self.active_app:
+            return
+        if self.active_app != "home":
+            self.go_home()
         if app == "browser":
             self.open_browser("browser")
         elif app == "jukebox":
@@ -346,14 +411,13 @@ class Tribox:
                 )
                 self.stack.add_named(self.settings_panel, "settings")
                 self.settings_panel.show_all()
+            self.ui_script("window.tribox.suspendHome()")
             self.view_app = "settings"
             self.stack.set_visible_child_name("settings")
             self.settings_panel.open()
         elif app == "store":
             self.ui_script("window.tribox.showStore()")
             self.refresh_store()
-        else:
-            return
         self.set_active_app(app)
 
     def update_is_ready(self):
@@ -433,6 +497,7 @@ class Tribox:
         self.flash.hide()
         self.app_title.set_text("Trit Browser" if app == "browser" else "Video Jukebox")
         self.address.set_visible(app == "browser")
+        self.address_go.set_visible(app == "browser")
         self.phone_button.set_visible(app == "browser" and self.phone_enabled)
         if app == "jukebox":
             self.browser.load_uri(self.jukebox_url)
@@ -442,8 +507,6 @@ class Tribox:
                 self.address.set_text(self.browser.get_uri())
             else:
                 self.address.set_text("")
-                if self.pairing:
-                    self.pair_panel.show()
             self.address.grab_focus()
 
     def go_home(self, *_):
@@ -515,17 +578,21 @@ class Tribox:
         self.flash.set_text(message)
         self.flash.show()
 
+    def hide_pair_panel(self, *_):
+        self.pair_panel.hide()
+        self.phone_button.grab_focus()
+
     def toggle_pairing(self, *_):
         if self.pair_panel.get_visible():
-            self.pair_panel.hide()
-        elif self.pairing:
-            self.pair_panel.show()
-        else:
+            self.hide_pair_panel()
+            return
+        if not self.pairing:
             self.update_pairing()
-            if self.pairing:
-                self.pair_panel.show()
-            else:
-                self.notice("Connect Tribox and your phone to the same network, then try again.")
+        if self.pairing:
+            self.pair_panel.show()
+            self.pair_close.grab_focus()
+        else:
+            self.notice("Connect Tribox and your phone to the same network, then try again.")
 
     def update_pairing(self):
         try:
@@ -568,13 +635,17 @@ class Tribox:
     def apply_phone_event(self, token, action, value):
         if not self.pairing or token != self.pairing.token:
             return GLib.SOURCE_REMOVE
-        if action == "home":
+        dialog = self.settings_panel.dialog if self.settings_panel else None
+        if action == "navigate":
+            self.navigate_phone(value, dialog)
+        elif dialog is not None:
+            if action == "home":
+                dialog.response(Gtk.ResponseType.CANCEL)
+                self.go_home()
+        elif action == "home":
             self.go_home()
         elif action == "app":
-            if value != self.active_app:
-                if self.active_app != "home":
-                    self.go_home()
-                self.open_app(value)
+            self.open_app(value)
         elif action == "open":
             if self.view_app != "browser":
                 self.go_home()
@@ -583,6 +654,8 @@ class Tribox:
             self.on_address(self.address)
         elif action == "edit" and self.view_app == "browser":
             self.address.set_text(value)
+        elif action == "store-search" and self.active_app == "store":
+            self.ui_script("window.tribox.searchStore(" + json.dumps(value, ensure_ascii=True) + ")")
         elif action == "queue-video" and is_web_url(value):
             if self.active_app != "jukebox" or self.view_app:
                 self.go_home()
@@ -591,12 +664,35 @@ class Tribox:
             self.ui_script("window.tribox.addVideo(" + json.dumps(value, ensure_ascii=True) + ")")
         return GLib.SOURCE_REMOVE
 
+    def navigate_phone(self, command, dialog=None):
+        if dialog is not None:
+            if command == "back":
+                dialog.response(Gtk.ResponseType.CANCEL)
+            else:
+                focus_native(dialog, (
+                    dialog.get_widget_for_response(Gtk.ResponseType.CANCEL),
+                    dialog.get_widget_for_response(Gtk.ResponseType.OK),
+                ), command)
+        elif self.view_app is None:
+            self.ui.grab_focus()
+            self.ui_script("window.tribox?.navigate(" + json.dumps(command) + ")")
+        elif self.view_app == "settings" and self.settings_panel.navigate_network(command):
+            return
+        elif command == "back":
+            if self.pair_panel.get_visible():
+                self.hide_pair_panel()
+            else:
+                self.go_home()
+        else:
+            area = self.settings_panel if self.view_app == "settings" else self.browser_box
+            focus_native(self.window, native_controls(area), command)
+
     def on_key(self, _window, event):
         if self.setup is not None:
             return False
         if event.keyval == Gdk.KEY_F1 or (event.keyval == Gdk.KEY_Escape and self.view_app):
             if self.pair_panel.get_visible() and event.keyval == Gdk.KEY_Escape:
-                self.pair_panel.hide()
+                self.hide_pair_panel()
             else:
                 self.go_home()
             return True

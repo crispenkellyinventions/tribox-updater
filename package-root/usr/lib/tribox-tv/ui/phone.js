@@ -4,9 +4,12 @@ const token = location.hash.slice(1);
 const remote = document.getElementById("remote");
 const form = document.getElementById("address");
 const input = document.getElementById("text");
+const storeForm = document.getElementById("store-tools");
+const storeInput = document.getElementById("phone-store-search");
 const videoForm = document.getElementById("add-video");
 const videoInput = document.getElementById("video-link");
 const linkStatus = document.getElementById("link-status");
+const connection = document.getElementById("connection");
 const status = document.getElementById("status");
 const cards = Array.from(remote.querySelectorAll("[data-app]"));
 const home = document.getElementById("tv-home");
@@ -18,12 +21,17 @@ let activeApp;
 
 function showState(app) {
   remote.hidden = false;
-  activeApp = app;
+  connection.hidden = true;
+  storeForm.hidden = app !== "store";
+  if (activeApp !== app) {
+    if (app === "browser") document.getElementById("browser-tools").open = true;
+    if (app === "jukebox") document.getElementById("jukebox-tools").open = true;
+    activeApp = app;
+  }
   for (const card of cards) {
     if (card.dataset.app === app) card.setAttribute("aria-current", "true");
     else card.removeAttribute("aria-current");
   }
-  home.disabled = app === "home";
   const message = labels.has(app) ? `${labels.get(app)} is open on TV.` : "TV Home is open.";
   if (status.textContent !== message) status.textContent = message;
 }
@@ -31,7 +39,8 @@ function showState(app) {
 function disconnected() {
   connected = false;
   remote.hidden = true;
-  status.textContent = "Tribox is unreachable. Check your Wi-Fi or scan the current TV QR code.";
+  connection.hidden = false;
+  connection.textContent = "Tribox is unreachable. Check your Wi-Fi or scan the current TV QR code.";
 }
 
 async function updateState() {
@@ -72,13 +81,22 @@ function send(action, value = "") {
 if (/^[A-Za-z0-9_-]{24}$/.test(token)) {
   updateState();
 } else {
-  status.textContent = "Scan the Tribox Remote QR code on your TV.";
+  connection.textContent = "Scan the Tribox Remote QR code on your TV.";
 }
 
 for (const card of cards) {
   card.addEventListener("click", () => send("app", card.dataset.app));
 }
 home.addEventListener("click", () => send("home"));
+for (const button of remote.querySelectorAll("[data-nav]")) {
+  button.addEventListener("click", () => send("navigate", button.dataset.nav));
+}
+storeForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (await send("store-search", storeInput.value)) {
+    linkStatus.textContent = "Search sent to Trit Store.";
+  }
+});
 let editTimer;
 input.addEventListener("input", () => {
   clearTimeout(editTimer);

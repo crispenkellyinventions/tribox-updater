@@ -1,4 +1,4 @@
-Tribox TV update 0.4.6
+Tribox TV update 0.4.7
 =====================
 
 This package is intended for a board-specific Ubuntu Server ARM64 image on
@@ -9,7 +9,7 @@ Cage or WebKitGTK on your image.
 Install on the Tritium from the directory containing the package:
 
     sudo apt update
-    sudo apt install ./Tribox_TV_Update_0.4.6.deb
+    sudo apt install ./Tribox_TV_Update_0.4.7.deb
     sudo reboot
 
 On normal startup the console hands off to the Tribox Plymouth art and progress
@@ -30,21 +30,23 @@ login. Adding tribox.recovery=1 to the kernel command line for one boot skips th
 launcher.
 
 Scan the Tribox Remote QR code from the TV home screen with your phone on
-the same local network. Tap an app tile to open the app on the TV. TV Home
-returns to the launcher. The mouse pointer is hidden in fullscreen mode.
-Arrow keys and Enter still work, and F1 returns home. After 45 seconds idle,
-the app tiles fade out on the TV, and the QR code stays available.
+the same local network. The arrows move the rounded highlight around the TV
+controls. OK activates the highlighted button. Back closes the current view
+or returns to Home. You can also open apps directly from the phone. When the
+Home tiles or fullscreen playback controls fade, any directional press
+brings them back. F1 on a connected keyboard returns Home.
 
 Video Jukebox saves a queue of up to 40 video links on the box. It starts
 at the beginning when opened and plays the next item when a video ends. A video added while the player is idle starts automatically. Tribox plays direct
 media links and looks for playable streams on supported public video pages. For an existing web-based jukebox, set jukebox_url in
 /etc/tribox-tv/launcher.ini and restart tribox-tv.service.
 
-Both link fields are available when the remote connects. Enter a URL or web
-search under Trit Browser and tap Open on TV. Paste a video page, file, or stream URL under
-Video Jukebox and tap Add to queue. The QR code gives access to the remote for
-this launcher session over local HTTP. Restarting the launcher or changing its
-network address requires a fresh scan.
+On the phone, expand Open a web address to send an address or search to
+Trit Browser. Expand Add a video to send a video page, file, or stream to
+Video Jukebox. When Trit Store is open, the phone can search its catalog.
+In fullscreen playback, highlight a slider and press OK to adjust it with
+Left and Right. Press OK again to resume navigation. Restarting Tribox or
+changing its network address requires scanning the current TV QR code.
 
 Trit Store lists the apps that ship with Tribox and checks the GitHub
 repository configured in the [store] section of /etc/tribox-tv/launcher.ini.

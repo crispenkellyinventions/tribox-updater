@@ -3,14 +3,31 @@ html:has(.phone), .phone { overflow: auto; }
   min-height: 100%;
   background: linear-gradient(180deg, #08090be0, #08090bf7 75%), url(gears.jpg) center / cover fixed;
 }
-.phone main { width: min(100%, 590px); margin: 0 auto; padding: 28px 20px; }
-.phone header img { display: block; width: min(48vw, 250px); margin-bottom: 24px; }
-.phone .apps { display: grid; gap: 12px; }
-.phone .app { min-height: 66px; font-size: 19px; }
+.phone main { width: min(100%, 480px); margin: 0 auto; padding: 18px 16px 28px; }
+.phone header img { display: block; width: min(42vw, 200px); }
+.phone p { margin: 12px 0; color: #c6c9ce; }
+.direction-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 64px));
+  grid-template-areas: ". up ." "left select right" ". down .";
+  justify-content: center;
+  gap: 6px;
+}
+.direction-pad button { height: 53px; font-size: 25px; padding: 0; touch-action: manipulation; }
+.direction-pad [data-nav="up"] { grid-area: up; }
+.direction-pad [data-nav="left"] { grid-area: left; }
+.direction-pad [data-nav="right"] { grid-area: right; }
+.direction-pad [data-nav="down"] { grid-area: down; }
+.direction-pad [data-nav="select"] { grid-area: select; font-size: 17px; font-weight: 700; border-color: #aeb1b6; }
+.remote-actions { display: flex; justify-content: center; gap: 6px; margin: 8px 0 16px; }
+.remote-actions button { min-width: 96px; }
+.phone .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.phone .app { min-height: 52px; font-size: 15px; padding: .55em .65em; }
 .phone .app[aria-current="true"] { border-color: #eceef0; background: #35383e; }
-.remote-actions { margin: 14px 0 20px; }
-.phone label { display: block; margin-bottom: .55em; }
-.phone form + form { margin-top: 18px; }
+.phone details { border-top: 1px solid #484b50; }
+.phone summary { padding: 11px 0; cursor: pointer; }
+.phone form { margin-bottom: 12px; }
+.phone #store-tools { margin-top: 12px; }
 .phone input { min-width: 0; font-size: 16px; }
-.phone #status, .phone #link-status { color: #c6c9ce; }
-.phone #link-status:empty { min-height: 0; }
+.phone #link-status:empty { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

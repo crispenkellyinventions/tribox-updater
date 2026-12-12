@@ -14,6 +14,13 @@ const installed = {"video-jukebox": "jukebox", "trit-browser": "browser", "trit-
 const meter = document.getElementById("boot-progress");
 const bootLabel = document.getElementById("boot-label");
 const player = document.getElementById("video-player");
+const playToggle = document.getElementById("play-toggle");
+const seek = document.getElementById("seek");
+const mute = document.getElementById("mute");
+const volume = document.getElementById("volume");
+const fullScreen = document.getElementById("full-screen");
+const transport = jukebox.querySelector(".transport");
+const directions = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
 const input = document.getElementById("video-url");
 const queueList = document.getElementById("queue");
 const status = document.getElementById("queue-status");
@@ -67,6 +74,8 @@ function restoreLauncher(focus = false) {
 function showHome() {
   clearTimeout(bootTimer);
   splash.src = "gears.jpg";
+  clearTimeout(theaterTimer);
+  setTheater(false);
   if (attempt) clearPlayer();
   startup.hidden = true;
   jukebox.hidden = true;
@@ -117,6 +126,7 @@ function requestHome() {
 
 window.tribox = {
   showPhoneQR,
+  navigate,
   addVideo,
   videoResolved,
   initialize,
@@ -136,7 +146,7 @@ window.tribox = {
     home.hidden = true;
     store.hidden = true;
     jukebox.hidden = false;
-    input.focus();
+    document.getElementById("go-home").focus();
     if (opening && queue.length) playAt(0);
   },
   showStore() {
@@ -146,7 +156,11 @@ window.tribox = {
     home.hidden = true;
     jukebox.hidden = true;
     store.hidden = false;
-    storeSearch.focus();
+    document.getElementById("store-home").focus();
+  },
+  searchStore(term) {
+    storeSearch.value = term;
+    drawStore();
   },
   updateStore(entries, text, busy) {
     if (entries) {
@@ -161,6 +175,7 @@ window.tribox = {
 function drawStore() {
   const results = document.getElementById("store-results");
   const term = storeSearch.value.trim().toLowerCase();
+  const focusedApp = results.contains(document.activeElement) ? document.activeElement.dataset.storeApp : null;
   results.replaceChildren();
   catalog.filter(app => (app.name + " " + app.description).toLowerCase().includes(term)).forEach(app => {
     const item = document.createElement("li");
@@ -176,6 +191,7 @@ function drawStore() {
     if (installedHere && app.id !== "trit-store") {
       const button = document.createElement("button");
       button.type = "button";
+      button.dataset.storeApp = app.id;
       button.textContent = "Open";
       button.setAttribute("aria-label", "Open " + app.name);
       button.addEventListener("click", () => send("open", installed[app.id]));
@@ -183,6 +199,10 @@ function drawStore() {
     }
     results.append(item);
   });
+  if (focusedApp) {
+    const replacement = Array.from(results.querySelectorAll("button")).find(button => button.dataset.storeApp === focusedApp);
+    (replacement ?? storeSearch).focus();
+  }
   if (!results.children.length) {
     const empty = document.createElement("li");
     empty.textContent = term ? "No matching apps." : "No apps are listed yet.";
@@ -227,28 +247,92 @@ for (const eventName of ["pointermove", "pointerdown", "wheel"]) {
   home.addEventListener(eventName, () => restoreLauncher());
 }
 
-document.addEventListener("keydown", event => {
-  if ((!store.hidden || !jukebox.hidden) && event.key === "Escape") {
-    event.preventDefault();
-    requestHome();
+function visibleControls(stage) {
+  const area = stage === jukebox && jukebox.classList.contains("theater") ? transport : stage;
+  return Array.from(area.querySelectorAll("button:enabled, input:enabled")).filter(control =>
+    !control.closest("[hidden], [inert]") && control.getClientRects().length
+  );
+}
+
+function directionalTarget(current, controls, direction) {
+  const origin = current.getBoundingClientRect();
+  const [x, y] = directions[direction];
+  let best = current;
+  let bestScore = Infinity;
+  for (const control of controls) {
+    const rect = control.getBoundingClientRect();
+    const dx = (rect.left + rect.right - origin.left - origin.right) / 2;
+    const dy = (rect.top + rect.bottom - origin.top - origin.bottom) / 2;
+    const forward = dx * x + dy * y;
+    if (forward <= 1) continue;
+    const across = Math.abs(dx * y + dy * x);
+    const aligned = x ? rect.top < origin.bottom && rect.bottom > origin.top
+      : rect.left < origin.right && rect.right > origin.left;
+    const score = forward + across * (aligned ? 1 : 3);
+    if (score < bestScore) {
+      best = control;
+      bestScore = score;
+    }
   }
-  if (!startup.hidden && startupReady && event.key === "Enter") {
-    event.preventDefault();
+  return best;
+}
+
+function navigate(command) {
+  if (!startup.hidden) {
+    if (!startupReady) return;
     showHome();
+  }
+  const stage = !home.hidden ? home : !jukebox.hidden ? jukebox : !store.hidden ? store : null;
+  if (!stage) return;
+  const wasIdle = stage === home && home.classList.contains("idle");
+  const theaterIdle = stage === jukebox && jukebox.classList.contains("theater-idle");
+  if (stage === home) restoreLauncher();
+  if (stage === jukebox) wakeTheater();
+  if (command === "back") {
+    if (jukebox.classList.contains("theater")) setTheater(false);
+    else if (stage !== home) requestHome();
     return;
   }
-  if (home.hidden) return;
-  const wasIdle = home.classList.contains("idle");
-  restoreLauncher();
-  if (wasIdle) {
-    event.preventDefault();
-    event.stopPropagation();
+
+  const controls = visibleControls(stage);
+  const current = document.activeElement;
+  if (!controls.includes(current)) {
+    controls[0]?.focus();
     return;
   }
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+  if (command === "select") {
+    if (wasIdle || theaterIdle) return;
+    if (current.matches('input[type="range"]')) current.classList.toggle("adjusting");
+    else if (current.matches('input[type="url"]')) current.form.requestSubmit();
+    else if (current.matches("button")) current.click();
+    return;
+  }
+  if (!Object.hasOwn(directions, command)) return;
+  if (current.classList.contains("adjusting") && (command === "left" || command === "right")) {
+    if (command === "left") current.stepDown();
+    else current.stepUp();
+    current.dispatchEvent(new Event("input"));
+    return;
+  }
+  const target = directionalTarget(current, controls, command);
+  target.focus({preventScroll: true});
+  target.scrollIntoView({block: "nearest", inline: "nearest"});
+}
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && (!store.hidden || !jukebox.hidden)) {
     event.preventDefault();
-    const direction = event.key === "ArrowLeft" ? -1 : 1;
-    cards[(activeCard + direction + cards.length) % cards.length].focus();
+    navigate("back");
+  } else if (event.key.startsWith("Arrow") && Object.hasOwn(directions, event.key.slice(5).toLowerCase())) {
+    if (!home.classList.contains("idle") && event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    navigate(event.key.slice(5).toLowerCase());
+  } else if (event.key === "Enter" && (!startup.hidden || (!home.hidden && home.classList.contains("idle"))
+      || (!jukebox.hidden && jukebox.classList.contains("theater-idle")))) {
+    event.preventDefault();
+    navigate("select");
+  } else if (!home.hidden) {
+    restoreLauncher();
   }
 });
 
@@ -260,18 +344,21 @@ function videoTitle(address) {
 }
 
 function drawQueue() {
+  const focused = queueList.contains(document.activeElement) ? document.activeElement.dataset.queueControl : null;
   queueList.replaceChildren();
   queue.forEach((address, index) => {
     const item = document.createElement("li");
     const play = document.createElement("button");
     play.type = "button";
     play.textContent = videoTitle(address);
+    play.dataset.queueControl = "play:" + address;
     if (index === playingIndex) play.setAttribute("aria-current", "true");
     play.addEventListener("click", () => playAt(index));
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "×";
+    remove.dataset.queueControl = "remove:" + address;
     remove.setAttribute("aria-label", "Remove " + videoTitle(address));
     remove.addEventListener("click", () => {
       if (playingIndex === index) clearPlayer();
@@ -283,6 +370,10 @@ function drawQueue() {
     item.append(play, remove);
     queueList.append(item);
   });
+  if (focused) {
+    Array.from(queueList.querySelectorAll("button"))
+      .find(button => button.dataset.queueControl === focused)?.focus({preventScroll: true});
+  }
 }
 
 function clearPlayer() {
@@ -293,6 +384,7 @@ function clearPlayer() {
   player.removeAttribute("src");
   player.load();
   nowPlaying.textContent = "Choose a video from the queue.";
+  updateTransport();
 }
 
 function playAt(index) {
@@ -303,7 +395,7 @@ function playAt(index) {
   status.textContent = "";
   startPlayer(address);
   drawQueue();
-  queueList.children[index]?.firstElementChild.focus();
+  updateTransport();
 }
 
 function startPlayer(source) {
@@ -377,6 +469,56 @@ document.getElementById("add-form").addEventListener("submit", event => {
   event.preventDefault();
   if (addVideo(input.value)) input.value = "";
 });
+
+let theaterTimer;
+
+function wakeTheater() {
+  clearTimeout(theaterTimer);
+  jukebox.classList.remove("theater-idle");
+  if (jukebox.classList.contains("theater") && !player.paused) {
+    theaterTimer = setTimeout(() => {
+      if (document.activeElement.classList.contains("adjusting")) return;
+      jukebox.classList.add("theater-idle");
+    }, 4500);
+  }
+}
+
+function setTheater(enabled) {
+  if (jukebox.classList.contains("theater") === enabled) return;
+  jukebox.classList.toggle("theater", enabled);
+  fullScreen.textContent = enabled ? "Exit full screen" : "Full screen";
+  fullScreen.focus();
+  wakeTheater();
+}
+
+function updateTransport() {
+  const loaded = attempt !== null;
+  playToggle.disabled = mute.disabled = volume.disabled = fullScreen.disabled = !loaded;
+  playToggle.textContent = player.paused ? "Play" : "Pause";
+  mute.textContent = player.muted ? "Unmute" : "Mute";
+  volume.value = String(player.volume);
+  seek.disabled = !loaded || !Number.isFinite(player.duration) || player.duration <= 0;
+  seek.max = seek.disabled ? 0 : player.duration;
+  seek.value = seek.disabled ? 0 : player.currentTime;
+  if (seek.disabled) seek.classList.remove("adjusting");
+}
+
+playToggle.addEventListener("click", () => {
+  if (player.paused) player.play().catch(() => {});
+  else player.pause();
+});
+mute.addEventListener("click", () => { player.muted = !player.muted; });
+seek.addEventListener("input", () => { if (!seek.disabled) player.currentTime = Number(seek.value); });
+volume.addEventListener("input", () => { player.volume = Number(volume.value); });
+for (const slider of [seek, volume]) {
+  slider.addEventListener("blur", () => slider.classList.remove("adjusting"));
+}
+fullScreen.addEventListener("click", () => setTheater(!jukebox.classList.contains("theater")));
+for (const type of ["pointermove", "pointerdown", "keydown", "focusin"]) jukebox.addEventListener(type, wakeTheater);
+for (const type of ["loadedmetadata", "durationchange", "timeupdate", "volumechange", "play", "pause", "emptied"]) {
+  player.addEventListener(type, updateTransport);
+}
+for (const type of ["play", "pause", "ended"]) player.addEventListener(type, wakeTheater);
 
 player.addEventListener("ended", () => {
   if (playingIndex !== null && playingIndex + 1 < queue.length) playAt(playingIndex + 1);

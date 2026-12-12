@@ -54,7 +54,14 @@
     </header>
     <div class="jukebox-layout">
       <div class="player">
-        <video id="video-player" controls playsinline preload="metadata"></video>
+        <video id="video-player" playsinline preload="metadata"></video>
+        <div class="transport" role="group" aria-label="Playback">
+          <button type="button" id="play-toggle" disabled>Play</button>
+          <input type="range" id="seek" min="0" max="0" step="1" value="0" aria-label="Seek" disabled>
+          <button type="button" id="mute" disabled>Mute</button>
+          <input type="range" id="volume" min="0" max="1" step=".05" value="1" aria-label="Volume" disabled>
+          <button type="button" id="full-screen" disabled>Full screen</button>
+        </div>
         <p id="now-playing" aria-live="polite">Choose a video from the queue.</p>
       </div>
       <div class="queue-panel">
@@ -65,10 +72,10 @@
             <button type="submit">Add</button>
           </div>
         </form>
-        <p id="queue-status" role="status">Paste a video page, file, or stream URL.</p>
+        <p id="queue-status" role="status"></p>
         <figure class="jukebox-remote" hidden>
           <img id="jukebox-qr" width="104" height="104" alt="QR code for Tribox Remote">
-          <figcaption>Scan to add a video from your phone.</figcaption>
+          <figcaption>Scan for the phone remote.</figcaption>
         </figure>
         <h2>Queue</h2>
         <ol id="queue"></ol>

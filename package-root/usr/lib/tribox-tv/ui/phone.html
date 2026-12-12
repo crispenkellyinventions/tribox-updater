@@ -13,31 +13,51 @@
   <main>
     <header><img src="wordmark.png" alt="Tribox"></header>
     <div id="remote" hidden>
-      <form id="address">
-        <label for="text">Trit Browser address or search</label>
-        <div class="form-row">
-          <input id="text" type="text" autocomplete="off" autocapitalize="off"
-                 spellcheck="false" enterkeyhint="go" placeholder="Web address or search"
-                 maxlength="2048" required>
-          <button type="submit">Open on TV</button>
-        </div>
-      </form>
-      <form id="add-video">
-        <label for="video-link">Video Jukebox URL</label>
-        <div class="form-row">
-          <input id="video-link" type="url" autocomplete="off" autocapitalize="off"
-                 spellcheck="false" enterkeyhint="done" placeholder="https://…"
-                 maxlength="2048" required>
-          <button type="submit">Add to queue</button>
-        </div>
+      <p id="status" role="status">Connecting to Tribox…</p>
+      <div class="direction-pad" role="group" aria-label="TV navigation">
+        <button type="button" data-nav="up" aria-label="Up">↑</button>
+        <button type="button" data-nav="left" aria-label="Left">←</button>
+        <button type="button" data-nav="select" aria-label="OK">OK</button>
+        <button type="button" data-nav="right" aria-label="Right">→</button>
+        <button type="button" data-nav="down" aria-label="Down">↓</button>
+      </div>
+      <div class="remote-actions">
+        <button type="button" data-nav="back">‹ Back</button>
+        <button type="button" id="tv-home">Home</button>
+      </div>
+      <!-- app tiles -->
+      <details id="browser-tools">
+        <summary>Open a web address</summary>
+        <form id="address">
+          <label for="text" class="visually-hidden">Trit Browser address or search</label>
+          <div class="form-row">
+            <input id="text" type="text" autocomplete="off" autocapitalize="off"
+                   spellcheck="false" enterkeyhint="go" placeholder="Web address or search"
+                   maxlength="2048" required>
+            <button type="submit">Open on TV</button>
+          </div>
+        </form>
+      </details>
+      <details id="jukebox-tools">
+        <summary>Add a video</summary>
+        <form id="add-video">
+          <label for="video-link" class="visually-hidden">Video Jukebox URL</label>
+          <div class="form-row">
+            <input id="video-link" type="url" autocomplete="off" autocapitalize="off"
+                   spellcheck="false" enterkeyhint="done" placeholder="https://…"
+                   maxlength="2048" required>
+            <button type="submit">Add to queue</button>
+          </div>
+        </form>
+      </details>
+      <form id="store-tools" class="form-row" hidden>
+        <label for="phone-store-search" class="visually-hidden">Search Trit Store</label>
+        <input id="phone-store-search" type="search" placeholder="Search apps" maxlength="160">
+        <button type="submit">Search TV</button>
       </form>
       <p id="link-status" role="status"></p>
-      <!-- app tiles -->
-      <div class="remote-actions">
-        <button type="button" id="tv-home">‹ TV Home</button>
-      </div>
     </div>
-    <p id="status" role="status">Connecting to Tribox…</p>
+    <p id="connection" role="status">Connecting to Tribox…</p>
   </main>
 </body>
 </html>

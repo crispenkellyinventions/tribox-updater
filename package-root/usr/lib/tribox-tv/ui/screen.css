@@ -202,3 +202,38 @@ h2 { font-size: 1.18em; }
   font-size: clamp(12px, 1.2vw, 21px);
 }
 #phone-qr { display: block; width: min(22vh, 176px); height: auto; image-rendering: pixelated; }
+
+.stage button:focus, .stage input:focus {
+  outline: 3px solid #f2f3f5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #101114;
+}
+.stage .app:focus {
+  border-color: #d7d9de;
+  background: linear-gradient(158deg, #4a4e54, #212328 78%);
+}
+.stage input.adjusting { outline-style: dashed; }
+.stage button:disabled { opacity: .5; cursor: default; }
+#queue-status:empty { display: none; }
+#queue { padding: 4px; }
+.queue-panel h2 { margin-top: .8em; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: .55em; margin-top: .75em; }
+.transport button { font-size: .9em; }
+.transport input { accent-color: #e8eaec; min-width: 2em; }
+#seek { flex: 2 1 4em; }
+#volume { flex: 1 1 2em; max-width: 5em; }
+#jukebox.theater { padding: 0; background: #000; overflow: hidden; }
+.theater .app-header, .theater .queue-panel, .theater #now-playing { display: none; }
+.theater .jukebox-layout, .theater .player { display: block; width: 100%; height: 100%; }
+.theater video { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+.theater .transport {
+  position: absolute;
+  bottom: clamp(8px, 5vh, 55px);
+  left: var(--gutter);
+  right: var(--gutter);
+  padding: .65em;
+  border: 1px solid #555960;
+  border-radius: 10px;
+  background: #101114f5;
+}
+.theater-idle .transport { opacity: 0; pointer-events: none; }

@@ -41,6 +41,9 @@ def lan_ip(preferred):
     raise OSError("No LAN address")
 
 
+NAVIGATION = frozenset(("up", "down", "left", "right", "select", "back"))
+
+
 APP_TILE_MARKUP = re.compile(r'<nav class="apps" aria-label="Apps">.*?</nav>', re.DOTALL)
 ASSETS = {
     "/screen.css": ("screen.css", "text/css; charset=utf-8"),
@@ -116,6 +119,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if action == "app":
                 if value not in server.apps:
+                    raise ValueError
+            elif action == "navigate":
+                if value not in NAVIGATION:
+                    raise ValueError
+            elif action == "store-search":
+                if len(value) > 160 or "\x00" in value:
                     raise ValueError
             elif action == "home":
                 if value:

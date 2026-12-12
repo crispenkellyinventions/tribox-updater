@@ -1,0 +1,30 @@
+name: Publish Tribox TV 0.4.6
+on:
+  push:
+    branches: [publish-v0.4.6]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'crispenkellyinventions/tribox-updater'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 13e570d05726354d802536a61844b39708af7ea7
+          persist-credentials: false
+      - name: Test and build the Tribox package
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -m compileall -q package-root/usr/lib/tribox-tv
+          node --check package-root/usr/lib/tribox-tv/ui/screen.js
+          bash tools/build-release dist
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.6.deb Version)" = '0.4.6'
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.6 dist/Tribox_TV_Update_0.4.6.deb \
+            --repo "$GITHUB_REPOSITORY" --target "13e570d05726354d802536a61844b39708af7ea7" --latest \
+            --title 'Tribox TV 0.4.6' \
+            --notes 'Adds a Settings tile for Wi-Fi, local network status, on-demand Tribox updates, reboot, and shutdown. Power actions require confirmation on the TV.'

@@ -123,6 +123,63 @@ class Wifi:
                     pass
 
 
+class OnScreenKeyboard(Gtk.Box):
+    def __init__(self, *entries):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.entries = entries
+        self.active_entry = entries[0]
+        for entry in entries:
+            entry.connect("focus-in-event", self.remember_entry)
+        self.keys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.keys.set_no_show_all(True)
+        keyboard = Gtk.ToggleButton(label="On-screen keyboard")
+        keyboard.set_focus_on_click(False)
+        keyboard.connect("toggled", lambda button: self.keys.set_visible(button.get_active()))
+        self.pack_start(keyboard, False, False, 0)
+        self.pack_start(self.keys, False, False, 0)
+        self.shift = False
+        self.draw_keys()
+
+    def remember_entry(self, entry, _event):
+        self.active_entry = entry
+        return False
+
+    def draw_keys(self):
+        for child in self.keys.get_children():
+            child.destroy()
+        rows = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm@._-") if not self.shift else (
+            "!#$%^&*()=", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM+:/?",
+            r'~`[]{}\|;,', """'\"<>_""",
+        )
+        controls = ("Shift", "Space", "Delete", "Next") if len(self.entries) > 1 else ("Shift", "Space", "Delete")
+        for labels in (*rows, controls):
+            row = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
+            for label in labels:
+                button = Gtk.Button(label=label)
+                button.set_focus_on_click(False)
+                button.connect("clicked", self.key, label)
+                row.pack_start(button, False, False, 0)
+            self.keys.pack_start(row, False, False, 0)
+            row.show_all()
+
+    def key(self, _button, label):
+        entry = self.active_entry
+        if label == "Shift":
+            self.shift = not self.shift
+            self.draw_keys()
+        elif label == "Next":
+            entries = [item for item in self.entries if item.get_sensitive()]
+            entries[(entries.index(entry) + 1) % len(entries)].grab_focus()
+        elif entry.get_sensitive():
+            selection = entry.get_selection_bounds()
+            start, end = selection if selection else (entry.get_position(),) * 2
+            if label == "Delete":
+                entry.delete_text(max(0, start - (start == end)), end)
+            else:
+                entry.delete_text(start, end)
+                entry.set_position(entry.insert_text(" " if label == "Space" else label, start))
+
+
 class FirstRun(Gtk.Box):
     def __init__(self, path, finish):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -165,62 +222,15 @@ class FirstRun(Gtk.Box):
         self.status.set_line_wrap(True)
         self.status.set_max_width_chars(45)
         panel.pack_start(self.status, False, False, 0)
-        self.active_entry = self.name
-        self.keys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        self.keys.set_no_show_all(True)
-        keyboard = Gtk.ToggleButton(label="On-screen keyboard")
-        keyboard.set_focus_on_click(False)
-        keyboard.connect("toggled", lambda button: self.keys.set_visible(button.get_active()))
-        panel.pack_start(keyboard, False, False, 0)
-        panel.pack_start(self.keys, False, False, 0)
-        self.shift = False
-        self.draw_keys()
+        panel.pack_start(OnScreenKeyboard(self.name, self.email, self.pin, self.password), False, False, 0)
         GLib.idle_add(self.scan)
 
     def entry(self, label, length, secret=False):
         entry = Gtk.Entry(max_length=length, visibility=not secret, width_chars=28)
         entry.set_placeholder_text(label)
         entry.get_accessible().set_name(label)
-        entry.connect("focus-in-event", self.remember_entry)
         self.form.pack_start(entry, False, False, 0)
         return entry
-
-    def remember_entry(self, entry, _event):
-        self.active_entry = entry
-        return False
-
-    def draw_keys(self):
-        for child in self.keys.get_children():
-            child.destroy()
-        rows = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm@._-") if not self.shift else (
-            "!#$%^&*()=", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM+:/?",
-        )
-        for labels in (*rows, ("Shift", "Space", "Delete", "Next")):
-            row = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
-            for label in labels:
-                button = Gtk.Button(label=label)
-                button.set_focus_on_click(False)
-                button.connect("clicked", self.key, label)
-                row.pack_start(button, False, False, 0)
-            self.keys.pack_start(row, False, False, 0)
-            row.show_all()
-
-    def key(self, _button, label):
-        entry = self.active_entry
-        if label == "Shift":
-            self.shift = not self.shift
-            self.draw_keys()
-        elif label == "Next":
-            entries = [item for item in (self.name, self.email, self.pin, self.password) if item.get_sensitive()]
-            entries[(entries.index(entry) + 1) % len(entries)].grab_focus()
-        elif entry.get_sensitive():
-            selection = entry.get_selection_bounds()
-            start, end = selection if selection else (entry.get_position(),) * 2
-            if label == "Delete":
-                entry.delete_text(max(0, start - (start == end)), end)
-            else:
-                entry.delete_text(start, end)
-                entry.set_position(entry.insert_text(" " if label == "Space" else label, start))
 
     def network_changed(self, _select):
         index = self.select.get_active()

@@ -28,4 +28,14 @@ progressbar progress { background: #bfc3c8; }
 
 .first-run { background: #101113; color: #f3f4f5; }
 .first-run label { color: #f3f4f5; }
+.settings-panel button, .settings-panel entry {
+  color: #f3f4f5;
+  background: #222429;
+  border: 1px solid #62666e;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.settings-panel button:focus, .settings-panel entry:focus { border-color: #f3f4f5; }
+.settings-panel button:disabled label, .settings-panel entry:disabled { color: #9a9da4; }
+.settings-panel combobox menu label { color: #222429; }
 .first-run .setup-title { font-size: 24px; font-weight: bold; }

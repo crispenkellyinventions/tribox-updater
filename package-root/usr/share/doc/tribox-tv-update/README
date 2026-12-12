@@ -1,4 +1,4 @@
-Tribox TV update 0.4.5
+Tribox TV update 0.4.6
 =====================
 
 This package is intended for a board-specific Ubuntu Server ARM64 image on
@@ -9,7 +9,7 @@ Cage or WebKitGTK on your image.
 Install on the Tritium from the directory containing the package:
 
     sudo apt update
-    sudo apt install ./Tribox_TV_Update_0.4.5.deb
+    sudo apt install ./Tribox_TV_Update_0.4.6.deb
     sudo reboot
 
 On normal startup the console hands off to the Tribox Plymouth art and progress
@@ -91,3 +91,17 @@ To restore the prior Ubuntu boot settings and remove the launcher:
     sudo apt remove tribox-tv-update
 
 The kiosk account and its browser and video queue data are retained on removal.
+
+Settings
+========
+
+Open Settings from Home to view the local IP address, enable or disable Wi-Fi,
+scan for networks, and connect. Use the on-screen keyboard for Wi-Fi passwords.
+Ethernet keeps the Ubuntu image's network configuration. After switching
+networks, reconnect your phone to the same network and scan the new remote QR
+code if the address changed.
+
+Check and install updates starts the regular Tribox updater immediately, using
+the same published stable releases, verification, and APT hold behavior as the
+automatic timer. Return Home after installation to let the launcher reload.
+Reboot and Shut down require confirmation on the TV.

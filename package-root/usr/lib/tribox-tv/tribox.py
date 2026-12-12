@@ -23,6 +23,7 @@ import qrcode
 
 from first_run import FirstRun
 from phone import PhonePairing, lan_ip
+from settings_panel import SettingsPanel
 from store import CatalogError, fetch_catalog, parse_catalog
 
 ROOT = Path(__file__).resolve().parent
@@ -165,6 +166,7 @@ class Tribox:
         self.stack.set_visible_child_name("launcher")
         self.profile_path = DATA / "owner.json"
         self.setup = None
+        self.settings_panel = None
         if not self.profile_path.is_file() and not IMAGE_SETUP_DONE.is_file():
             self.setup = FirstRun(self.profile_path, self.finish_setup)
             self.stack.add_named(self.setup, "first-run")
@@ -336,6 +338,17 @@ class Tribox:
                 self.open_browser("jukebox")
             else:
                 self.ui_script("window.tribox.showJukebox()")
+        elif app == "settings":
+            if self.settings_panel is None:
+                self.settings_panel = SettingsPanel(
+                    self.go_home, self.update_pairing if self.phone_enabled else lambda: None,
+                    self.running_version,
+                )
+                self.stack.add_named(self.settings_panel, "settings")
+                self.settings_panel.show_all()
+            self.view_app = "settings"
+            self.stack.set_visible_child_name("settings")
+            self.settings_panel.open()
         elif app == "store":
             self.ui_script("window.tribox.showStore()")
             self.refresh_store()

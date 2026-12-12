@@ -1,0 +1,31 @@
+name: Publish Tribox TV 0.4.7
+on:
+  push:
+    branches: [publish-v0.4.7]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'crispenkellyinventions/tribox-updater'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5afe4042b21918b3cbaea146a821706f5f6f4697
+          persist-credentials: false
+      - name: Test and build the Tribox package
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -m compileall -q package-root/usr/lib/tribox-tv
+          node --check package-root/usr/lib/tribox-tv/ui/screen.js
+          node --check package-root/usr/lib/tribox-tv/ui/phone.js
+          bash tools/build-release dist
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.7.deb Version)" = '0.4.7'
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.7 dist/Tribox_TV_Update_0.4.7.deb \
+            --repo "$GITHUB_REPOSITORY" --target "5afe4042b21918b3cbaea146a821706f5f6f4697" --latest \
+            --title 'Tribox TV 0.4.7' \
+            --notes 'Adds arrows, OK, Back, and Home to the QR-code phone remote. The rounded highlight follows the selected TV control, and the first arrow press restores hidden Home tiles or fullscreen playback controls. The update also streamlines the phone layout and adds remote navigation for Jukebox playback, Trit Store, the browser toolbar, and Settings.'

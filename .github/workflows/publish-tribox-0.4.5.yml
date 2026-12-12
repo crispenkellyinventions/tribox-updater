@@ -1,0 +1,30 @@
+name: Publish Tribox TV 0.4.5
+on:
+  push:
+    branches: [publish-v0.4.5]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'crispenkellyinventions/tribox-updater'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 17694c2162eceb1c5a471ae54c793738ce91188c
+      - name: Test and build the Tribox package
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -m compileall -q package-root/usr/lib/tribox-tv
+          node --check package-root/usr/lib/tribox-tv/ui/screen.js
+          test -f package-root/usr/lib/tribox-tv/first_run.py
+          bash tools/build-release dist
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.5.deb Version)" = '0.4.5'
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.5 dist/Tribox_TV_Update_0.4.5.deb \
+            --repo "$GITHUB_REPOSITORY" --target "17694c2162eceb1c5a471ae54c793738ce91188c" --latest \
+            --title 'Tribox TV 0.4.5' \
+            --notes 'Video Jukebox now starts playback from supported public video page links as well as direct media links. Existing queues are kept.'

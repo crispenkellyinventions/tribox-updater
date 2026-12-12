@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import subprocess
 from threading import Thread
 import sys
 from urllib.parse import quote_plus, urlsplit
@@ -34,8 +35,8 @@ IMAGE_SETUP_DONE = Path("/var/lib/tribox-tv/image-setup-complete")
 READY_VERSION = Path("/var/lib/tribox-updater/ready-version")
 
 
-def is_web_url(address):
-    if not isinstance(address, str) or len(address) > 2048:
+def is_web_url(address, max_length=2048):
+    if not isinstance(address, str) or len(address) > max_length:
         return False
     if any(character.isspace() or ord(character) < 32 for character in address):
         return False
@@ -46,6 +47,23 @@ def is_web_url(address):
                 and (url.port is None or url.port > 0))
     except ValueError:
         return False
+
+
+def resolve_video_page(address):
+    # Select one stream with both video and audio for the HTML video player.
+    try:
+        result = subprocess.run(
+            ["/usr/bin/yt-dlp", "--ignore-config", "--no-playlist", "--socket-timeout", "8",
+             "--skip-download", "--get-url", "--format",
+             "best[ext=mp4][protocol^=http][protocol!*=dash]/best[protocol^=http][protocol!*=dash]/best[protocol^=m3u8]",
+             "--", address],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", timeout=25,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    stream = result.stdout.strip()
+    return stream if is_web_url(stream, max_length=16384) else None
 
 
 def browser_address(text):
@@ -124,6 +142,8 @@ class Tribox:
         self.stack = Gtk.Stack()
         self.window.add(self.stack)
 
+        self.video_resolution_busy = False
+        self.pending_video_resolution = None
         ui_context = WebKit2.WebContext.new_ephemeral()
         self.ui = WebKit2.WebView.new_with_context(ui_context)
         self.ui.set_background_color(Gdk.RGBA(0.04, 0.04, 0.05, 1))
@@ -294,6 +314,11 @@ class Tribox:
                 self.window.destroy()
         elif action == "store-refresh":
             self.refresh_store()
+        elif action == "resolve-video" and isinstance(data, dict):
+            request_id, address = data.get("id"), data.get("address")
+            if type(request_id) is int and 0 < request_id < 2**53 and is_web_url(address):
+                self.pending_video_resolution = (request_id, address)
+                self.start_video_resolution()
         elif action == "queue" and isinstance(data, list) and len(data) <= 40:
             if all(is_web_url(address) for address in data):
                 self.save_queue(data)
@@ -354,6 +379,25 @@ class Tribox:
             "window.tribox.updateStore(" + json.dumps(entries, ensure_ascii=True)
             + ", " + json.dumps(message, ensure_ascii=True) + ", false)"
         )
+        return GLib.SOURCE_REMOVE
+
+    def start_video_resolution(self):
+        if self.video_resolution_busy or self.pending_video_resolution is None:
+            return
+        request_id, address = self.pending_video_resolution
+        self.pending_video_resolution = None
+        self.video_resolution_busy = True
+        Thread(target=self.resolve_video_in_background, args=(request_id, address), daemon=True).start()
+
+    def resolve_video_in_background(self, request_id, address):
+        stream = resolve_video_page(address)
+        GLib.idle_add(self.finish_video_resolution, request_id, stream)
+
+    def finish_video_resolution(self, request_id, stream):
+        self.video_resolution_busy = False
+        response = json.dumps([request_id, stream], ensure_ascii=True)
+        self.ui_script("window.tribox.videoResolved(..." + response + ")")
+        self.start_video_resolution()
         return GLib.SOURCE_REMOVE
 
     def save_queue(self, queue):

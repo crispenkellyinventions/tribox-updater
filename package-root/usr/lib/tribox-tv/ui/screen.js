@@ -29,6 +29,8 @@ let idleSeconds = 45;
 let queue = [];
 let catalog = [];
 let playingIndex = null;
+let playbackId = 0;
+let attempt = null;
 
 function send(action, data = null) {
   messageHandler?.postMessage(JSON.stringify({action, data}));
@@ -65,7 +67,7 @@ function restoreLauncher(focus = false) {
 function showHome() {
   clearTimeout(bootTimer);
   splash.src = "gears.jpg";
-  player.pause();
+  if (attempt) clearPlayer();
   startup.hidden = true;
   jukebox.hidden = true;
   store.hidden = true;
@@ -116,6 +118,7 @@ function requestHome() {
 window.tribox = {
   showPhoneQR,
   addVideo,
+  videoResolved,
   initialize,
   bootStatus,
   showHome,
@@ -137,6 +140,7 @@ window.tribox = {
     if (opening && queue.length) playAt(0);
   },
   showStore() {
+    if (!jukebox.hidden) clearPlayer();
     clearTimeout(idleTimer);
     stopMotion();
     home.hidden = true;
@@ -282,7 +286,9 @@ function drawQueue() {
 }
 
 function clearPlayer() {
+  attempt = null;
   playingIndex = null;
+  status.textContent = "";
   player.pause();
   player.removeAttribute("src");
   player.load();
@@ -291,16 +297,50 @@ function clearPlayer() {
 
 function playAt(index) {
   playingIndex = index;
-  player.src = queue[index];
-  player.play().catch(error => {
-    if (!jukebox.hidden && playingIndex === index && error.name !== "AbortError") {
-      status.textContent = "Press Play if playback did not start.";
-    }
-  });
-  nowPlaying.textContent = videoTitle(queue[index]);
+  const address = queue[index];
+  attempt = {id: ++playbackId, address, stage: "direct"};
+  nowPlaying.textContent = videoTitle(address);
   status.textContent = "";
+  startPlayer(address);
   drawQueue();
   queueList.children[index]?.firstElementChild.focus();
+}
+
+function startPlayer(source) {
+  const current = attempt;
+  const stage = current.stage;
+  player.src = source;
+  player.play().catch(error => {
+    if (jukebox.hidden || attempt !== current || current.stage !== stage || error.name === "AbortError") return;
+    if (error.name === "NotAllowedError") {
+      status.textContent = "Press Play to start this video.";
+    } else {
+      playbackFailed();
+    }
+  });
+}
+
+function playbackFailed() {
+  if (!attempt || jukebox.hidden) return;
+  if (attempt.stage === "direct" && messageHandler) {
+    attempt.stage = "resolving";
+    status.textContent = "Finding the video on this page…";
+    send("resolve-video", {id: attempt.id, address: attempt.address});
+  } else if (attempt.stage === "direct" || attempt.stage === "stream") {
+    attempt.stage = "failed";
+    status.textContent = "Tribox couldn’t play this video. Try another link.";
+  }
+}
+
+function videoResolved(id, stream) {
+  if (!attempt || jukebox.hidden || attempt.id !== id || attempt.stage !== "resolving") return;
+  attempt.stage = "stream";
+  if (stream && stream !== attempt.address) {
+    status.textContent = "";
+    startPlayer(stream);
+  } else {
+    playbackFailed();
+  }
 }
 
 function saveQueue() {
@@ -325,8 +365,11 @@ function addVideo(value) {
   }
   queue.push(address.href);
   saveQueue();
-  status.textContent = "Added to the queue.";
-  if (!jukebox.hidden && queue.length === 1) playAt(0);
+  if (!jukebox.hidden && (!attempt || attempt.stage === "failed" || player.ended)) {
+    playAt(queue.length - 1);
+  } else if (attempt?.stage !== "resolving") {
+    status.textContent = "Added to the queue.";
+  }
   return true;
 }
 
@@ -339,7 +382,7 @@ player.addEventListener("ended", () => {
   if (playingIndex !== null && playingIndex + 1 < queue.length) playAt(playingIndex + 1);
 });
 player.addEventListener("error", () => {
-  if (playingIndex !== null) status.textContent = "Tribox couldn’t play this link. Try a direct video file or stream.";
+  if (player.error) playbackFailed();
 });
 document.getElementById("go-home").addEventListener("click", requestHome);
 

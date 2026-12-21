@@ -1,0 +1,55 @@
+name: Publish Tribox TV 0.4.8
+on:
+  push:
+    branches: [publish-v0.4.8]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'crispenkellyinventions/tribox-updater'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f630314dca86fb639baad93c75c1b3b0e22d8664
+          persist-credentials: false
+      - name: Test the catalog, launcher, and installer package
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -m compileall -q package-root/usr/lib/tribox-tv
+          node --check package-root/usr/lib/tribox-tv/ui/screen.js
+          node --check package-root/usr/lib/tribox-tv/ui/phone.js
+          node tests/test_store_screen.cjs
+          systemd-analyze verify package-root/usr/lib/systemd/system/tribox-store-install.socket 'package-root/usr/lib/systemd/system/tribox-store-install@.service'
+          bash tools/build-release dist
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.8.deb Package)" = tribox-tv-update
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.8.deb Version)" = 0.4.8
+          sha256sum dist/Tribox_TV_Update_0.4.8.deb
+      - name: Verify both published standalone packages
+        env:
+          PYTHONPATH: package-root/usr/lib/tribox-tv
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          from tempfile import TemporaryDirectory
+          from store import APP_RAW, parse_catalog
+          from store_installer import download_app, published_app
+
+          bundled = parse_catalog(Path("package-root/usr/lib/tribox-tv/catalog.json").read_bytes())
+          with TemporaryDirectory() as temp:
+              for app in bundled:
+                  if "package" in app:
+                      remote = published_app(app["id"])
+                      assert remote == app
+                      download_app(remote, Path(temp), "arm64")
+          PY
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.8 dist/Tribox_TV_Update_0.4.8.deb \
+            --repo "$GITHUB_REPOSITORY" --target "f630314dca86fb639baad93c75c1b3b0e22d8664" --latest \
+            --title 'Tribox TV 0.4.8' \
+            --notes 'Adds app icons and verified Install and Open buttons for Pandora and YouTube Music in Trit Store. The two apps remain independently downloadable from Tribox-Apps. The first installation sets up Chrome when needed.'

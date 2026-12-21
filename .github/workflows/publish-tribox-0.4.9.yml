@@ -1,0 +1,55 @@
+name: Publish Tribox TV 0.4.9
+on:
+  push:
+    branches: [publish-v0.4.9]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'crispenkellyinventions/tribox-updater'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 57f444ab54e358580519416fab51a7429038a4a6
+          persist-credentials: false
+      - name: Test remote controls, launcher tiles, and installer
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -m compileall -q package-root/usr/lib/tribox-tv
+          node --check package-root/usr/lib/tribox-tv/ui/screen.js
+          node --check package-root/usr/lib/tribox-tv/ui/phone.js
+          node tests/test_store_screen.cjs
+          node tests/test_phone_screen.cjs
+          systemd-analyze verify package-root/usr/lib/systemd/system/tribox-store-install.socket 'package-root/usr/lib/systemd/system/tribox-store-install@.service'
+          bash tools/build-release dist
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.9.deb Package)" = tribox-tv-update
+          test "$(dpkg-deb -f dist/Tribox_TV_Update_0.4.9.deb Version)" = 0.4.9
+          sha256sum dist/Tribox_TV_Update_0.4.9.deb
+      - name: Verify the two app packages in Tribox-Apps
+        env:
+          PYTHONPATH: package-root/usr/lib/tribox-tv
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from store import parse_catalog
+          from store_installer import download_app, published_app
+
+          bundle = parse_catalog(Path("package-root/usr/lib/tribox-tv/catalog.json").read_bytes())
+          with TemporaryDirectory() as temp:
+              for app in bundle:
+                  if "package" in app:
+                      remote = published_app(app["id"])
+                      assert remote == app
+                      download_app(remote, Path(temp), "arm64")
+          PY
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.9 dist/Tribox_TV_Update_0.4.9.deb \
+            --repo "$GITHUB_REPOSITORY" --target "57f444ab54e358580519416fab51a7429038a4a6" --latest \
+            --title 'Tribox TV 0.4.9' \
+            --notes 'Adds direct Install and Open buttons in the phone remote and makes installed apps available as Home tiles. Adds a phone button for Tribox updates, keeps the TV update button available during Wi-Fi scans, and reloads the launcher at Home after updates.'

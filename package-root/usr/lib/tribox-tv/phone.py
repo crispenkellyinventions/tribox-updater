@@ -165,6 +165,8 @@ class PhonePairing:
         self.address = address
         assets = {path: ((ui / name).read_bytes(), mime)
                   for path, (name, mime) in ASSETS.items()}
+        for icon in (ui / "store-icons").glob("*.png"):
+            assets["/store-icons/" + icon.name] = (icon.read_bytes(), "image/png")
         self.token = secrets.token_urlsafe(18)
         self.server = ThreadingHTTPServer((address, 0), Handler)
         self.server.expected_host = f"{address}:{self.server.server_port}"

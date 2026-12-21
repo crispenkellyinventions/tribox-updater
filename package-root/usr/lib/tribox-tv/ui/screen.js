@@ -306,6 +306,11 @@ function drawStore() {
     }
     results.append(item);
   });
+  if (!results.children.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No matching apps. Try a shorter search.";
+    results.append(empty);
+  }
   if (focusedApp) {
     const replacement = Array.from(results.querySelectorAll("button:enabled"))
       .find(button => button.dataset.storeApp === focusedApp);
@@ -462,7 +467,8 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
     navigate("back");
   } else if (event.key.startsWith("Arrow") && Object.hasOwn(directions, event.key.slice(5).toLowerCase())) {
-    if (!home.classList.contains("idle") && event.target instanceof HTMLInputElement) return;
+    if (!home.classList.contains("idle") && event.target instanceof HTMLInputElement &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target.type !== "range") return;
     event.preventDefault();
     navigate(event.key.slice(5).toLowerCase());
   } else if (event.key === "Enter" && (!startup.hidden || (!home.hidden && home.classList.contains("idle"))

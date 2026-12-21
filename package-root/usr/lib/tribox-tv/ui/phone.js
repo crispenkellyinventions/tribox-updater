@@ -76,8 +76,12 @@ function showState({app, store, update, inputReady}) {
     updateStatus.textContent = update.status;
   }
   if (activeApp !== app) {
-    if (app === "browser") document.getElementById("browser-tools").open = true;
-    if (app === "jukebox") document.getElementById("jukebox-tools").open = true;
+    for (const id of ["browser", "jukebox"]) {
+      const tools = document.getElementById(id + "-tools");
+      tools.open = app === id;
+      if (tools.open) status.after(tools);
+    }
+    if (app === "store") status.after(storePanel);
     activeApp = app;
   }
   for (const card of cards) {

@@ -40,6 +40,17 @@
         "web_url": "https://music.youtube.com/",
         "icon": true
       }
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "description": "Watch videos on YouTube on your TV.",
+      "version": "1.0.0",
+      "package": {
+        "sha256": "dae79c51ec9ee5fe8599c3651b3611ba923e9c00f91f05fec248496f1ac71990",
+        "web_url": "https://www.youtube.com/",
+        "icon": true
+      }
     }
   ]
 }

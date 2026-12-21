@@ -62,3 +62,21 @@ its SHA-256 digest and HTTPS playback URL under `package.sha256` and
 the Store can load `store-apps/icons/<id>.png` from the same repository.
 The installer checks the digest, Debian package name, version, and
 architecture before giving the package to APT.
+
+## Tribox 0.4.10 — phone mouse, keyboard and uninterrupted playback
+
+Install YouTube separately from Trit Store. On the paired Tribox Remote,
+slide on the touchpad to move the actual TV pointer, tap or press Click,
+scroll, and type into the focused field using the phone keyboard. Enter,
+Tab, Backspace, Escape and media keys are separate buttons. Keyboard text
+currently supports printable US English keyboard characters.
+
+Home displays at most four apps per row. Use Reorder apps and choose a
+tile, then use arrows or select another tile to move it. Choose Done
+reordering or Back to finish. Order is saved by the launcher.
+
+The keep-awake service holds a systemd sleep/idle inhibitor while the TV
+launcher runs, without blocking deliberate Shutdown and Reboot. The console
+blank timer is also disabled when the launcher starts. A monitor's own
+power-saving setting is independent. System updates only reload the launcher
+on Home, not while an app or video is open.

@@ -72,7 +72,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 
 .apps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(10px, 1.7vw, 26px);
 }
 
@@ -244,3 +244,8 @@ h2 { font-size: 1.18em; }
   background: #101114f5;
 }
 .theater-idle .transport { opacity: 0; pointer-events: none; }
+
+.home-content > header { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; }
+#reorder-apps { margin-left: auto; }
+#reorder-help { flex-basis: 100%; margin: 0; }
+.app.moving-tile { outline: 3px dashed white; outline-offset: 3px; }

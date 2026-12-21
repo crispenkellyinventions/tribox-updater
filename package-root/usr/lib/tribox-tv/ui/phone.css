@@ -39,3 +39,8 @@ html:has(.phone), .phone { overflow: auto; }
 .phone input { min-width: 0; font-size: 16px; }
 .phone #link-status:empty { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.remote-input { display: grid; gap: .65em; }
+#touchpad { touch-action: none; user-select: none; min-height: 130px; display: grid; place-items: center;
+  border: 1px solid #68717c; border-radius: 10px; background: #191c20; text-align: center; padding: 12px; }
+.remote-input .remote-actions { flex-wrap: wrap; }

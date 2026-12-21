@@ -19,6 +19,7 @@ function element(tag) {
     tag, children: [], dataset: {}, handlers: {},
     append(...children) {
       for (const child of children) {
+        if (child.parent) child.remove();
         child.parent = this;
         this.children.push(child);
       }
@@ -49,7 +50,7 @@ const document = {
 };
 const context = vm.createContext({
   document, catalog, storeSearch, storeLoading: false, storeInstalling: null, storeUpdating: false,
-  homeApps, installedTiles: new Map(), messageHandler: {},
+  homeApps, installedTiles: new Map(), messageHandler: {}, appOrder: [], reorderMode: false, movingTile: null,
   send: (...args) => actions.push(args)
 });
 vm.runInContext(installed + "\n" + script.slice(start, end), context);
@@ -64,7 +65,7 @@ const drawHome = () => vm.runInContext("drawHomeApps()", context);
 draw();
 drawHome();
 assert.deepEqual(homeApps.children, [jukeboxTile]);
-for (const name of ["Pandora", "YouTube Music"]) {
+for (const name of ["Pandora", "YouTube Music", "YouTube"]) {
   assert.equal(row(name).children[0].children[0].tag, "img");
   assert.equal(buttons(name)[0].textContent, "Install");
   assert.equal(buttons(name)[0].disabled, false);
@@ -111,7 +112,7 @@ draw();
 assert.deepEqual(buttons("Pandora").map(button => button.textContent), ["Open", "Update"]);
 storeSearch.value = "youtube";
 draw();
-assert.equal(results.children.length, 1);
+assert.equal(results.children.length, 2);
 assert.equal(buttons("YouTube Music")[0].textContent, "Install");
 const youtube = catalog.find(app => app.id === "youtube-music");
 youtube.installedVersion = youtube.version;
@@ -120,4 +121,7 @@ assert.equal(homeApps.children[2].children[0].src, "store-icons/youtube-music.pn
 delete pandora.installedVersion;
 drawHome();
 assert.deepEqual(homeApps.children.map(tile => tile.dataset.storeApp ?? tile.dataset.app), ["jukebox", "youtube-music"]);
-console.log("Store controls and launcher tiles for installed apps passed.");
+context.appOrder = ["youtube-music", "jukebox"];
+drawHome();
+assert.deepEqual(homeApps.children.map(tile => tile.dataset.storeApp ?? tile.dataset.app), ["youtube-music", "jukebox"]);
+console.log("Store controls, installed launcher tiles and persistent app order passed.");

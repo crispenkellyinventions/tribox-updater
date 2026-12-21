@@ -17,8 +17,11 @@ case "${1:-}" in
 
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
+      modprobe uinput || true
+      udevadm control --reload-rules || true
+      udevadm trigger --subsystem-match=misc --sysname-match=uinput || true
       if systemctl is-active --quiet tribox-tv.service; then
-        systemctl start --no-block tribox-store-install.socket
+        systemctl start --no-block tribox-store-install.socket tribox-keep-awake.service
       fi
       if systemctl is-active --quiet NetworkManager.service; then
         systemctl reload NetworkManager.service || true

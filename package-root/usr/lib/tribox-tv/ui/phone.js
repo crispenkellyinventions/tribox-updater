@@ -63,7 +63,8 @@ function showStore() {
   }
 }
 
-function showState({app, store, update}) {
+function showState({app, store, update, inputReady}) {
+  if (inputReady === false) document.getElementById('input-status').textContent = 'TV mouse and keyboard are unavailable. Check Tribox setup.';
   remote.hidden = false;
   connection.hidden = true;
   storePanel.hidden = app !== "store";
@@ -83,7 +84,7 @@ function showState({app, store, update}) {
     if (card.dataset.app === app) card.setAttribute("aria-current", "true");
     else card.removeAttribute("aria-current");
   }
-  const message = app === "store-player" ? "A music app is open on TV."
+  const message = app === "store-player" ? "An app is open on TV."
     : labels.has(app) ? `${labels.get(app)} is open on TV.` : "TV Home is open.";
   if (status.textContent !== message) status.textContent = message;
 }
@@ -186,4 +187,54 @@ videoForm.addEventListener("submit", async event => {
     if (videoInput.value === entered) videoInput.value = "";
     linkStatus.textContent = "Video link sent. Check the queue on your TV.";
   }
+});
+
+const touchpad = document.getElementById("touchpad");
+let touch = null, deltaX = 0, deltaY = 0, pendingPointer = false, lastPointer = 0;
+function flushPointer() {
+  if (pendingPointer || (!deltaX && !deltaY)) return;
+  const x = Math.max(-120, Math.min(120, Math.round(deltaX)));
+  const y = Math.max(-120, Math.min(120, Math.round(deltaY)));
+  deltaX -= x; deltaY -= y;
+  if (!x && !y) { deltaX = deltaY = 0; return; }
+  pendingPointer = true;
+  send("pointer", x + "," + y).finally(() => {
+    pendingPointer = false;
+    if (touch && (Math.abs(deltaX) > .5 || Math.abs(deltaY) > .5)) flushPointer();
+  });
+}
+touchpad.addEventListener("pointerdown", event => {
+  touch = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
+  deltaX = deltaY = 0;
+  touchpad.setPointerCapture(event.pointerId);
+});
+touchpad.addEventListener("pointermove", event => {
+  if (!touch || event.pointerId !== touch.id) return;
+  const x = event.clientX - touch.x, y = event.clientY - touch.y;
+  if (Math.abs(x) + Math.abs(y) > 1) touch.moved = true;
+  deltaX += x * 2; deltaY += y * 2;
+  touch.x = event.clientX; touch.y = event.clientY;
+  if (event.timeStamp - lastPointer > 32) { lastPointer = event.timeStamp; flushPointer(); }
+});
+touchpad.addEventListener("pointerup", event => {
+  if (!touch || touch.id !== event.pointerId) return;
+  if (!touch.moved) send("pointer", "click");
+  else flushPointer();
+  touch = null;
+});
+touchpad.addEventListener("pointercancel", () => { touch = null; deltaX = deltaY = 0; });
+for (const [id, value] of [["mouse-click", "click"], ["scroll-up", "scroll-up"], ["scroll-down", "scroll-down"]]) {
+  document.getElementById(id).addEventListener("click", () => send("pointer", value));
+}
+for (const [id, value] of [["key-tab", "tab"], ["key-backspace", "backspace"], ["key-enter", "select"],
+  ["key-escape", "escape"], ["key-rewind", "rewind"], ["key-play", "play-pause"], ["key-forward", "fast-forward"]]) {
+  document.getElementById(id).addEventListener("click", () => send("key", value));
+}
+document.getElementById("type-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = document.getElementById("type-text");
+  const status = document.getElementById("input-status");
+  const value = input.value;
+  if (!value || !/^[ -~]+$/.test(value)) { status.textContent = "Enter ordinary English keyboard characters."; return; }
+  if (await send("type", value)) { input.value = ""; status.textContent = "Text sent to TV."; }
 });

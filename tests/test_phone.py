@@ -47,6 +47,17 @@ class PhoneNavigationTests(unittest.TestCase):
         self.assertEqual(self.send("navigate", "select", same_origin=False), 403)
         self.assertEqual(self.events, [])
 
+    def test_mouse_keyboard_and_text_are_authenticated_and_bounded(self):
+        events = [("pointer", "12,-45"), ("pointer", "click"), ("pointer", "scroll-up"),
+                  ("key", "tab"), ("key", "select"), ("key", "play-pause"), ("type", "YouTube search!")]
+        for action, value in events:
+            self.assertEqual(self.send(action, value, authorized=False), 403)
+            self.assertEqual(self.send(action, value, same_origin=False), 403)
+            self.assertEqual(self.send(action, value), 204)
+        for action, value in [("pointer", "121,0"), ("pointer", "1;2"), ("key", "shutdown"), ("type", "x"*513), ("type", "line\n2")]:
+            self.assertEqual(self.send(action, value), 400)
+        self.assertEqual(self.events, events)
+
     def test_search_and_clear_store_search(self):
         self.assertEqual(self.send("store-search", "Video"), 204)
         self.assertEqual(self.send("store-search", ""), 204)

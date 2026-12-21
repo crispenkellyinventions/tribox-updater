@@ -34,6 +34,9 @@ let startupReady = false;
 let splashDone = false;
 let activeCard = homeApps.querySelector("[data-app]");
 let idleSeconds = 45;
+let appOrder = [];
+let reorderMode = false;
+let movingTile = null;
 let queue = [];
 let catalog = [];
 let storeLoading = false;
@@ -105,6 +108,7 @@ function initialize(settings) {
   showPhoneQR(settings.phoneQr);
   queue = settings.queue;
   catalog = settings.catalog;
+  appOrder = settings.appOrder || [];
   drawHomeApps();
   drawQueue();
   drawStore();
@@ -213,9 +217,34 @@ function drawHomeApps() {
       else tile.icon.removeAttribute("src");
     }
   }
+  if (appOrder.length) {
+    const tiles = Array.from(homeApps.children);
+    tiles.sort((a,b) => {
+      const x = appOrder.indexOf(a.dataset.storeApp || a.dataset.app);
+      const y = appOrder.indexOf(b.dataset.storeApp || b.dataset.app);
+      return (x < 0 ? 999 : x) - (y < 0 ? 999 : y);
+    });
+    for (const tile of tiles) homeApps.append(tile);
+  }
 }
 
 function openHomeTile(card) {
+  if (reorderMode) {
+    if (movingTile && movingTile !== card) {
+      const tiles = Array.from(homeApps.children);
+      const i = tiles.indexOf(movingTile), j = tiles.indexOf(card);
+      if (i >= 0 && j >= 0) {
+        [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+        for (const tile of tiles) homeApps.append(tile);
+        appOrder = tiles.map(tile => tile.dataset.storeApp || tile.dataset.app);
+        send("app-order", appOrder);
+      }
+    }
+    if (movingTile) movingTile.classList.remove("moving-tile");
+    movingTile = movingTile === card || movingTile ? null : card;
+    if (movingTile) movingTile.classList.add("moving-tile");
+    return;
+  }
   if (card.dataset.storeApp) send("store-open", card.dataset.storeApp);
   else if (card.dataset.app === "jukebox" && !messageHandler) window.tribox.showJukebox();
   else send("open", card.dataset.app);
@@ -311,6 +340,17 @@ bootTimer = setTimeout(finishSplash, 6200);
 splash.src = "splash.webp";
 send("ready");
 
+const reorderButton = document.getElementById("reorder-apps");
+reorderButton.addEventListener("click", () => {
+  reorderMode = !reorderMode;
+  if (movingTile) movingTile.classList.remove("moving-tile");
+  movingTile = null;
+  reorderButton.setAttribute("aria-pressed", String(reorderMode));
+  reorderButton.textContent = reorderMode ? "Done reordering" : "Reorder apps";
+  document.getElementById("reorder-help").hidden = !reorderMode;
+  if (reorderMode) homeApps.querySelector(".app")?.focus();
+});
+
 homeApps.addEventListener("focusin", event => {
   const card = event.target.closest(".app");
   if (card) activeCard = card;
@@ -366,6 +406,7 @@ function navigate(command) {
   if (stage === home) restoreLauncher();
   if (stage === jukebox) wakeTheater();
   if (command === "back") {
+    if (stage === home && reorderMode) { reorderButton.click(); return; }
     if (jukebox.classList.contains("theater")) setTheater(false);
     else if (stage !== home) requestHome();
     return;
@@ -389,6 +430,19 @@ function navigate(command) {
     if (command === "left") current.stepDown();
     else current.stepUp();
     current.dispatchEvent(new Event("input"));
+    return;
+  }
+  if (stage === home && movingTile && current === movingTile) {
+    const tiles = Array.from(homeApps.children);
+    const other = directionalTarget(current, tiles, command);
+    if (other !== current) {
+      const i = tiles.indexOf(current), j = tiles.indexOf(other);
+      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+      for (const tile of tiles) homeApps.append(tile);
+      appOrder = tiles.map(tile => tile.dataset.storeApp || tile.dataset.app);
+      send("app-order", appOrder);
+      current.focus();
+    }
     return;
   }
   const target = directionalTarget(current, controls, command);

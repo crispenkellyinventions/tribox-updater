@@ -1,0 +1,1 @@
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="tribox-tv", MODE="0660"

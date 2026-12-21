@@ -29,6 +29,31 @@
         <button type="button" id="phone-update-button">Check for Tribox updates</button>
         <p id="phone-update-status" role="status"></p>
       </section>
+      <section aria-label="Mouse and keyboard" class="remote-input">
+        <div id="touchpad" tabindex="0" role="group" aria-label="TV touchpad">Slide here to move the TV cursor</div>
+        <div class="remote-actions">
+          <button id="mouse-click" type="button">Click</button>
+          <button id="scroll-up" type="button">Scroll ↑</button>
+          <button id="scroll-down" type="button">Scroll ↓</button>
+        </div>
+        <form id="type-form" class="form-row">
+          <label for="type-text" class="visually-hidden">Type into the active TV field</label>
+          <input id="type-text" type="text" maxlength="512" autocomplete="off" placeholder="Type on TV">
+          <button type="submit">Type</button>
+        </form>
+        <div class="remote-actions">
+          <button id="key-tab" type="button">Tab</button>
+          <button id="key-backspace" type="button">⌫</button>
+          <button id="key-enter" type="button">Enter</button>
+          <button id="key-escape" type="button">Esc</button>
+        </div>
+        <div class="remote-actions">
+          <button id="key-rewind" type="button">« Seek</button>
+          <button id="key-play" type="button">Play/Pause</button>
+          <button id="key-forward" type="button">Seek »</button>
+        </div>
+        <p id="input-status" role="status"></p>
+      </section>
       <!-- app tiles -->
       <section id="phone-store" hidden aria-label="Trit Store">
         <form id="store-tools" class="form-row">

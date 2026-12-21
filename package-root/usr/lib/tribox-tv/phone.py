@@ -12,6 +12,7 @@ import subprocess
 from threading import Thread
 
 from store import APP_ID
+from remote_input import valid_control
 
 
 def lan_ip(preferred):
@@ -96,6 +97,8 @@ class Handler(BaseHTTPRequestHandler):
                 app = server.active_app
                 store, update = server.controls
                 state = {"app": app, "update": update}
+                if server.input_ready is not None:
+                    state["inputReady"] = server.input_ready
                 if app == "store":
                     state["store"] = store
                 body = json.dumps(state).encode("ascii")
@@ -129,6 +132,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             elif action == "navigate":
                 if value not in NAVIGATION:
+                    raise ValueError
+            elif action in ("pointer", "key", "type"):
+                if not valid_control(action, value):
                     raise ValueError
             elif action == "store-search":
                 if len(value) > 160 or "\x00" in value:
@@ -167,6 +173,7 @@ class PhonePairing:
         self.server.apps = frozenset(re.findall(r'data-app="([a-z-]+)"', markup))
         self.server.active_app = "home"
         self.server.controls = (None, None)
+        self.server.input_ready = None
         self.server.notify = notify
         self.server.token = self.token
         self.url = f"http://{self.server.expected_host}/#{self.token}"
@@ -179,6 +186,9 @@ class PhonePairing:
 
     def set_active_app(self, app):
         self.server.active_app = app
+
+    def set_input_ready(self, ready):
+        self.server.input_ready = bool(ready)
 
     def set_controls(self, store, update):
         self.server.controls = (store, update)

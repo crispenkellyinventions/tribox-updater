@@ -23,6 +23,7 @@ import qrcode
 
 from first_run import FirstRun
 from phone import PhonePairing, lan_ip
+from remote_input import RemoteInput
 from settings_panel import SettingsPanel
 from store import (
     APP_CATALOG, APP_RAW, APP_REPOSITORY, CHROME, MAX_CATALOG, CatalogError, app_package,
@@ -195,6 +196,7 @@ class Tribox:
         self.store_installing = None
         self.store_status = "Showing the catalog included with this update."
         self.store_player = None
+        self.remote_input = None
         self.phone_store_state = None
         self.running_version = BUILD_VERSION.read_text(encoding="ascii").strip()
         self.reload_on_update = os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes"
@@ -206,6 +208,12 @@ class Tribox:
         self.active_app = "home"
         self.fullscreen = "--windowed" not in sys.argv
         self.queue_path = DATA / "queue.json"
+        self.order_path = DATA / "app-order.json"
+        try:
+            order = json.loads(self.order_path.read_text(encoding="utf-8"))
+            self.app_order = order if isinstance(order, list) and all(isinstance(x, str) for x in order) else []
+        except (OSError, ValueError):
+            self.app_order = []
         self.browser_ready = False
         self.queue = read_queue(self.queue_path)
 
@@ -218,8 +226,6 @@ class Tribox:
         self.window.set_name("tribox")
         self.window.set_default_size(1280, 720)
         self.window.connect("destroy", self.on_destroy)
-        if self.fullscreen:
-            self.window.connect("realize", self.hide_pointer)
         self.window.connect("key-press-event", self.on_key)
         self.stack = Gtk.Stack()
         self.window.add(self.stack)
@@ -236,7 +242,6 @@ class Tribox:
         self.ui.connect("decide-policy", self.ui_policy)
         self.ui.connect("web-process-terminated", self.on_ui_crash)
         messages = self.ui.get_user_content_manager()
-        self.hide_web_pointer(messages)
         messages.connect("script-message-received::tribox", self.on_message)
         messages.register_script_message_handler("tribox")
         self.stack.add_named(self.ui, "launcher")
@@ -273,20 +278,19 @@ class Tribox:
     def start_launcher(self):
         self.ui.load_uri(HOME_PAGE)
         if self.phone_enabled:
+            self.ensure_remote_input()
             self.update_pairing()
             GLib.timeout_add_seconds(10, self.update_pairing)
 
-    def hide_pointer(self, widget):
-        cursor = Gdk.Cursor.new_for_display(widget.get_display(), Gdk.CursorType.BLANK_CURSOR)
-        widget.get_window().set_cursor(cursor)
-
-    def hide_web_pointer(self, manager):
-        if self.fullscreen:
-            manager.add_style_sheet(WebKit2.UserStyleSheet.new(
-                "* { cursor: none !important; }",
-                WebKit2.UserContentInjectedFrames.ALL_FRAMES,
-                WebKit2.UserStyleLevel.USER, None, None,
-            ))
+    def ensure_remote_input(self):
+        if self.remote_input is None:
+            try:
+                self.remote_input = RemoteInput()
+            except (OSError, ImportError) as error:
+                logging.warning('Virtual remote input unavailable: %s', error)
+        if self.pairing:
+            self.pairing.set_input_ready(self.remote_input is not None)
+        return self.remote_input
 
     def make_browser_toolbar(self):
         bar = Gtk.Box(spacing=7)
@@ -348,7 +352,6 @@ class Tribox:
         context = WebKit2.WebContext.new_with_website_data_manager(context_storage)
         context.connect("download-started", lambda _, download: download.cancel())
         self.browser = WebKit2.WebView.new_with_context(context)
-        self.hide_web_pointer(self.browser.get_user_content_manager())
         self.browser.set_background_color(Gdk.RGBA(0.05, 0.06, 0.07, 1))
         self.browser.get_settings().set_javascript_can_open_windows_automatically(False)
         self.browser.connect("decide-policy", self.browser_policy)
@@ -388,13 +391,22 @@ class Tribox:
             return
         if action == "ready":
             settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.store_items(),
-                        "phoneEnabled": self.phone_enabled, "phoneQr": self.pair_qr}
+                        "phoneEnabled": self.phone_enabled, "phoneQr": self.pair_qr, "appOrder": self.app_order}
             self.ui_script("window.tribox.initialize(" + json.dumps(settings, ensure_ascii=True) + ")")
             self.render_store()
         elif action == "open":
             self.open_app(data)
         elif action == "home":
             self.go_home()
+        elif action == "app-order" and isinstance(data, list) and len(data) <= 104:
+            allowed = {"jukebox", "browser", "settings", "store"} | {app["id"] for app in self.catalog}
+            if all(isinstance(app, str) and app in allowed for app in data) and len(set(data)) == len(data):
+                try:
+                    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    atomic_text(self.order_path, json.dumps(data), 0o600)
+                    self.app_order = data
+                except OSError:
+                    logging.exception("Could not save the app order")
         elif action == "store-refresh":
             self.refresh_store()
         elif action == "store-install":
@@ -583,7 +595,7 @@ class Tribox:
         profile = Path.home() / ".local" / "share" / "tribox-apps" / app["id"]
         try:
             self.store_player = subprocess.Popen(
-                (CHROME, "--ozone-platform=wayland", "--no-first-run", "--no-default-browser-check",
+                (CHROME, "--ozone-platform=wayland", "--no-first-run", "--no-default-browser-check", "--start-fullscreen",
                  f"--user-data-dir={profile}", f'--app={app["package"]["web_url"]}'),
             )
         except OSError:
@@ -769,6 +781,7 @@ class Tribox:
             self.close_pairing()
             self.pairing = PhonePairing(self.phone_event, address, ROOT / "ui")
             self.pairing.set_active_app(self.active_app)
+            self.pairing.set_input_ready(self.ensure_remote_input() is not None)
             self.publish_phone_controls()
             code = qrcode.QRCode(box_size=4, border=4)
             code.add_data(self.pairing.url)
@@ -810,7 +823,14 @@ class Tribox:
         if not self.pairing or token != self.pairing.token:
             return GLib.SOURCE_REMOVE
         dialog = self.settings_panel.dialog if self.settings_panel else None
-        if action == "navigate":
+        if action in ("pointer", "key", "type"):
+            device = self.ensure_remote_input()
+            if device:
+                try:
+                    device.handle(action, value)
+                except OSError as error:
+                    logging.warning("Remote input failed: %s", error)
+        elif action == "navigate":
             self.navigate_phone(value, dialog)
         elif action == "check-update":
             self.check_for_updates()
@@ -859,6 +879,10 @@ class Tribox:
         elif self.view_app == "store-player":
             if command == "back":
                 self.go_home()
+            else:
+                device = self.ensure_remote_input()
+                if device:
+                    device.handle("key", command)
         elif self.view_app == "settings" and self.settings_panel.navigate_network(command):
             return
         elif command == "back":
@@ -887,6 +911,8 @@ class Tribox:
         return False
 
     def on_destroy(self, *_):
+        if self.remote_input:
+            self.remote_input.close()
         self.close_store_player()
         self.close_pairing()
         if Gtk.main_level():

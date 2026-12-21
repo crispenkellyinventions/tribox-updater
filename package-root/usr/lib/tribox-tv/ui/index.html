@@ -20,7 +20,10 @@
   <main id="home" class="stage" hidden>
     <img id="gears" src="gears.jpg" alt="">
     <div class="home-content">
-      <header><img src="wordmark.png" alt="Tribox"></header>
+      <header><img src="wordmark.png" alt="Tribox">
+        <button type="button" id="reorder-apps" aria-pressed="false">Reorder apps</button>
+        <p id="reorder-help" hidden>Choose an app, then use arrows to move it. Select again to drop.</p>
+      </header>
       <nav class="apps" aria-label="Apps">
         <button type="button" class="app" data-app="jukebox">
           <span class="app-icon play-icon" aria-hidden="true"></span>

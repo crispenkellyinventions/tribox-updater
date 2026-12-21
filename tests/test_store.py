@@ -30,7 +30,7 @@ class CatalogTests(unittest.TestCase):
         bundled = ROOT / "package-root/usr/lib/tribox-tv/catalog.json"
         apps = {entry["id"]: entry for entry in store.parse_catalog(bundled.read_bytes())}
         self.assertNotIn("package", apps["video-jukebox"])
-        for app_id in ("pandora", "youtube-music"):
+        for app_id in ("pandora", "youtube-music", "youtube"):
             self.assertTrue(apps[app_id]["package"]["icon"])
             self.assertTrue((bundled.parent / "ui/store-icons" / f"{app_id}.png").is_file())
 

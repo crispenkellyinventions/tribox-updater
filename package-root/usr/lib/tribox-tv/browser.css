@@ -47,3 +47,7 @@ messagedialog button:focus {
   box-shadow: inset 0 0 0 2px #f3f4f5;
 }
 .settings-panel combobox.remote-adjusting button { border-style: dashed; }
+#tribox,.topbar,.pair-panel {background:#08141e;color:#ffebcb;}
+#tribox button {background:#122633;border:1px solid #496373;color:#fff0d6;border-radius:12px;padding:9px 15px;}
+#tribox button:focus, #tribox entry:focus {border:2px solid #65e6eb;background:#103845;}
+#tribox entry {color:#f7f5ef;background:#060c12;border-radius:9px;}

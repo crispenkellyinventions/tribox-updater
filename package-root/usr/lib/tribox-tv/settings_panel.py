@@ -274,6 +274,12 @@ class SettingsPanel(Gtk.Box):
             bus.call_sync(LOGIN, "/org/freedesktop/login1", LOGIN + ".Manager", method,
                           VAR("(b)", (False,)), None, Gio.DBusCallFlags.NONE, 12000, None)
 
-        self.run(self.power_status, "Sending power request…", request,
+        def send_power():
+            try:
+                request()
+            except GLib.Error as exc:
+                logging.error("Power request failed: %s", exc)
+                raise
+        self.run(self.power_status, "Sending power request…", send_power,
                  lambda _: self.power_status.set_text("Power request accepted."),
-                 "Tribox could not complete the power request.")
+                 "Power request failed. Check for active sessions and try again.")

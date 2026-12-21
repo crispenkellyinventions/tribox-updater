@@ -44,3 +44,15 @@ html:has(.phone), .phone { overflow: auto; }
 #touchpad { touch-action: none; user-select: none; min-height: 130px; display: grid; place-items: center;
   border: 1px solid #68717c; border-radius: 10px; background: #191c20; text-align: center; padding: 12px; }
 .remote-input .remote-actions { flex-wrap: wrap; }
+.phone{background:linear-gradient(#061018bc,#050a10fa 44%),url(gears.jpg) center top/cover fixed}
+.phone header{display:flex;align-items:center;justify-content:space-between;padding:8px 0 16px;border-bottom:1px solid #384957}
+.phone header .brand{width:135px}
+.phone header span{font-size:12px}
+.phone #status{text-align:center;color:#b8dbe0}
+.phone .direction-pad{width:244px;height:244px;margin:16px auto 20px;border-radius:50%;align-content:center;background:radial-gradient(#071119 33%,#122331 34%,#0c1621 66%,#274858);border:1px solid #426577;box-shadow:0 6px 18px black,inset 0 2px 6px #87d0ea40}
+.direction-pad button{border:0;background:none!important;color:#f3dfb8!important;height:64px}
+.phone .direction-pad [data-nav=select]{border-radius:100%;background:#143941!important;border:2px solid #75e3e6;box-shadow:0 0 14px #49faff41}
+.phone button{min-height:46px}
+.remote-actions button{flex:1}
+.phone #touchpad{background:#0d1b24;border-color:#305264;color:#b2ccda}
+.phone .app[aria-current=true]{border-color:var(--ice);background:#143340}

@@ -10,20 +10,26 @@ StartLimitBurst=4
 
 [Service]
 Type=simple
+RuntimeDirectory=tribox-tv
+RuntimeDirectoryMode=0700
+ExecStartPre=+/usr/bin/rm -f /run/tribox-tv/visible
+ExecStartPost=+/usr/lib/tribox-tv/wait-home
+TimeoutStartSec=90
+Environment=WEBKIT_DISABLE_DMABUF_RENDERER=1
 User=tribox-tv
 PAMName=tribox-tv
 WorkingDirectory=/var/lib/tribox-tv
 Environment=GDK_BACKEND=wayland XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user TRIBOX_RELAUNCH_ON_UPDATE=yes
 ExecStartPre=-+/bin/sh -c 'TERM=linux /usr/bin/setterm --blank 0 --powerdown 0 < /dev/tty1 > /dev/tty1'
 ExecStart=/usr/bin/cage -s -- /usr/bin/tribox-tv
-ExecStartPost=+/usr/bin/chvt 1
+ExecStartPre=+/usr/bin/chvt 1
 Restart=always
 RestartSec=3
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
 TTYVTDisallocate=yes
-StandardInput=tty-fail
+StandardInput=tty-force
 StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty1

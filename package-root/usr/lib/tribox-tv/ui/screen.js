@@ -56,7 +56,7 @@ function bootStatus(progress, text) {
 }
 
 function startMotion() {
-  if (gears.getAttribute("src") !== "gears.webp") gears.src = "gears.webp";
+  home.classList.add("running");
 }
 
 function stopMotion() {
@@ -93,6 +93,9 @@ function showHome() {
   home.hidden = false;
   startMotion();
   restoreLauncher(true);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!home.hidden && homeApps.querySelector(".app").getClientRects().length) send("home-visible");
+  }));
 }
 
 function finishStartup() {
@@ -123,8 +126,8 @@ function showPhoneQR(source) {
   else image.removeAttribute("src");
   image.hidden = !source;
   document.getElementById("phone-help").textContent = source
-    ? "Scan on the same Wi-Fi or network"
-    : "Waiting for Tribox to join the network";
+    ? "Scan to pair"
+    : "Waiting for network";
   const jukeboxQR = document.getElementById("jukebox-qr");
   jukeboxQR.parentElement.hidden = !source;
   if (source) jukeboxQR.src = source;
@@ -325,19 +328,19 @@ function finishSplash() {
 }
 
 splash.addEventListener("load", () => {
-  if (splash.getAttribute("src") !== "splash.webp") return;
+  if (splash.getAttribute("src") !== "splash.png") return;
   if (meter.value < 50) bootStatus(50, "Preparing apps");
   clearTimeout(bootTimer);
-  bootTimer = setTimeout(finishSplash, 5000);
+  bootTimer = setTimeout(finishSplash, 950);
 });
 splash.addEventListener("error", () => {
-  if (splash.getAttribute("src") !== "splash.webp") return;
+  if (splash.getAttribute("src") !== "splash.png") return;
   splash.src = "gears.jpg";
   finishSplash();
 });
 gears.addEventListener("error", stopMotion);
-bootTimer = setTimeout(finishSplash, 6200);
-splash.src = "splash.webp";
+bootTimer = setTimeout(finishSplash, 1800);
+splash.src = "splash.png";
 send("ready");
 
 const reorderButton = document.getElementById("reorder-apps");
@@ -353,7 +356,11 @@ reorderButton.addEventListener("click", () => {
 
 homeApps.addEventListener("focusin", event => {
   const card = event.target.closest(".app");
-  if (card) activeCard = card;
+  if (card) {
+    activeCard = card;
+    const tips = {jukebox:'Play a video or build a queue',browser:'Browse the web using your phone',store:'Find and install apps',settings:'Network, updates and power'};
+    document.getElementById('hint').textContent = reorderMode ? 'Select an app and move it with the arrows' : tips[card.dataset.app] || 'Open ' + card.textContent.trim();
+  }
 });
 homeApps.addEventListener("click", event => {
   const card = event.target.closest(".app");
@@ -660,3 +667,7 @@ player.addEventListener("error", () => {
 document.getElementById("go-home").addEventListener("click", requestHome);
 
 if (!messageHandler) initialize({idleSeconds: 45, queue: [], catalog: []});
+
+function readClock(){document.getElementById('clock').textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});}
+readClock();
+setInterval(readClock,15000);

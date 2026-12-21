@@ -39,10 +39,10 @@ case "${1:-}" in
       fi
     fi
 
-    if dpkg --compare-versions "${2:-0}" lt 0.4.0; then
+    if [ -z "${2:-}" ] || ! systemctl is-enabled --quiet tribox-update.timer; then
       systemctl enable tribox-update.timer
       if [ -d /run/systemd/system ]; then
-        systemctl start tribox-update.timer
+        systemctl --no-block start tribox-update.timer
       fi
     fi
     ;;

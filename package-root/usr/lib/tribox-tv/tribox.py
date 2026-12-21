@@ -389,6 +389,10 @@ class Tribox:
             action, data = message["action"], message.get("data")
         except (ValueError, TypeError, KeyError, AttributeError):
             return
+        if action == "home-visible":
+            if Path("/run/tribox-tv").is_dir():
+                Path("/run/tribox-tv/visible").touch()
+            return
         if action == "ready":
             settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.store_items(),
                         "phoneEnabled": self.phone_enabled, "phoneQr": self.pair_qr, "appOrder": self.app_order}
@@ -590,6 +594,11 @@ class Tribox:
         app = self.find_store_app(app_id)
         if (self.active_app not in ("home", "store") or not app or self.store_player
                 or app_package(app["id"]) not in self.store_versions):
+            return
+        if not os.access(CHROME, os.X_OK):
+            self.open_app("browser")
+            self.browser.load_uri(app["package"]["web_url"])
+            self.browser.grab_focus()
             return
         from_home = self.active_app == "home"
         profile = Path.home() / ".local" / "share" / "tribox-apps" / app["id"]

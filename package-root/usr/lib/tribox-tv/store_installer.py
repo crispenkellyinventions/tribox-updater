@@ -114,26 +114,19 @@ def install_app(app_id):
         package = app_package(app_id)
         versions = installed_versions()
         current = versions.get(package)
-        chrome_installed = CHROME_PACKAGE in versions
         app_needed = not current or is_newer(entry["version"], current)
-        if not app_needed and chrome_installed:
+        if not app_needed:
             return f'{entry["name"]} is ready to open.'
         architecture = command("/usr/bin/dpkg", "--print-architecture", quiet=True)
         with TemporaryDirectory(dir=STATE) as staging:
             directory = Path(staging)
             directory.chmod(0o755)
-            targets = []
-            if app_needed:
-                targets.append(download_app(entry, directory, architecture))
-            if not chrome_installed:
-                targets.append(download_chrome(directory, architecture))
-                command("/usr/bin/apt-get", *APT_OPTIONS, "update")
+            targets = [download_app(entry, directory, architecture)]
             command("/usr/bin/apt-get", *APT_OPTIONS, "-y", "--no-remove",
                     "-o", "DPkg::Lock::Timeout=90", "-o", "DPkg::Options::=--force-confold",
                     "install", *(str(target) for target in targets))
         versions = installed_versions()
-        if (not versions.get(package) or is_newer(entry["version"], versions[package])
-                or CHROME_PACKAGE not in versions):
+        if (not versions.get(package) or is_newer(entry["version"], versions[package])):
             raise InstallError("APT did not finish installing the app. Try again.")
         return f'{entry["name"]} is ready to open.'
 

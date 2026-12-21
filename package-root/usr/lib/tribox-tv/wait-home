@@ -1,0 +1,11 @@
+#!/bin/sh
+[ -e /var/lib/tribox-tv/image-setup-complete ] || exit 0
+for i in $(seq 1 75); do
+    if [ -e /run/tribox-tv/visible ]; then
+        sleep 2
+        exit 0
+    fi
+    sleep 1
+done
+echo "No visible home screen after 75 seconds" >&2
+exit 1

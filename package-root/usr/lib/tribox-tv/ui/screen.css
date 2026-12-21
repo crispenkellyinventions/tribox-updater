@@ -111,15 +111,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   background: linear-gradient(158deg, #4a4e54, #212328 78%);
 }
 
-.app-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.4em;
-  height: 1.4em;
-  border: .075em solid #dce0e5;
-  border-radius: 50%;
-}
 .home-app-icon { flex: none; width: 1.8em; height: 1.8em; object-fit: contain; }
 
 #jukebox {
@@ -156,15 +147,14 @@ h2 { font-size: 1.18em; }
   .queue-panel { overflow: visible; }
 }
 
-.store-icon { border-radius: .18em; width: 1.26em; height: 1.06em; position: relative; margin-top: .28em; }
-.store-icon::before { content: ""; position: absolute; left: 24%; right: 24%; height: .48em; top: -.42em; border: .075em solid #dce0e5; border-radius: 50% 50% 0 0; border-bottom: 0; }
-
 #store {
   padding: clamp(18px, 4vh, 56px) var(--gutter);
   overflow: auto;
   background: radial-gradient(ellipse at 15% 0%, #22252a, #0a0b0d 61%);
   font-size: clamp(16px, 1.4vw, 22px);
 }
+#store-title { display: flex; align-items: center; gap: .4em; }
+#store-title img { flex: none; width: 1.35em; height: 1.35em; object-fit: contain; }
 .store-controls { display: flex; align-items: stretch; gap: .7em; }
 .store-controls input { flex: 1; max-width: 24em; min-width: 0; padding: .55em .7em; color: inherit; background: #101115; border: 1px solid #5b5f65; border-radius: 7px; }
 #store-status { color: #c6c9ce; font-size: .9em; min-height: 1.3em; }

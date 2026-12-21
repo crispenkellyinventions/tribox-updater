@@ -38,8 +38,10 @@ class CatalogTests(unittest.TestCase):
         from PIL import Image
         ui = ROOT / "package-root/usr/lib/tribox-tv/ui"
         html = (ui / "index.html").read_text()
+        self.assertRegex(html, r'<h1 id="store-title"><img[^>]+src="store-icons/trit-store\.png"[^>]*>Trit Store</h1>')
         for button, icon in (("jukebox", "video-jukebox"),
                              ("browser", "trit-browser"),
+                             ("store", "trit-store"),
                              ("settings", "settings")):
             with self.subTest(app=button):
                 self.assertRegex(html, r'<button type="button"[^>]+data-app="' + button

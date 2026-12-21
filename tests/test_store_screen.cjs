@@ -71,6 +71,8 @@ for (const [name, icon] of [["Video Jukebox", "video-jukebox"], ["Trit Browser",
   assert.equal(row(name).children[0].children[0].src, `store-icons/${icon}.png`);
   assert.equal(buttons(name)[0].textContent, "Open");
 }
+assert.equal(row("Trit Store").children[0].children[0].src, "store-icons/trit-store.png");
+assert.deepEqual(buttons("Trit Store"), []);
 for (const name of ["Pandora", "YouTube Music", "YouTube"]) {
   assert.equal(row(name).children[0].children[0].tag, "img");
   assert.equal(buttons(name)[0].textContent, "Install");

@@ -83,8 +83,9 @@ on Home, not while an app or video is open.
 
 ## Tribox 0.4.11 — built-in app artwork
 
-Video Jukebox, Trit Browser and Settings use the supplied square icon
-artwork on their existing Home buttons. Video Jukebox and Trit Browser
-also display their artwork in Trit Store. All three PNG icons ship with
+Video Jukebox, Trit Browser, Trit Store and Settings use the supplied square
+icon artwork on their existing Home buttons. Video Jukebox, Trit Browser and
+Trit Store also display their artwork in the Store catalog. The Store header
+uses the matching logo. All four PNG icons ship with
 the main Tribox update, so they do not require an internet connection.
 The images are resized to 384 × 384 without cropping or changing the artwork.

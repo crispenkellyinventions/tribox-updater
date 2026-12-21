@@ -9,9 +9,11 @@ const installed = script.match(/^const installed = .*;$/m)[0];
 const start = script.indexOf("function drawHomeApps(");
 const end = script.indexOf('\nstoreSearch.addEventListener', start);
 const catalog = JSON.parse(fs.readFileSync(path.join(ui, "../catalog.json"), "utf8")).apps;
-for (const app of catalog.filter(entry => entry.package)) {
-  app.canInstall = true;
-  app.icon = `store-icons/${app.id}.png`;
+for (const app of catalog) {
+  if (app.package) app.canInstall = true;
+  if (fs.existsSync(path.join(ui, "store-icons", app.id + ".png"))) {
+    app.icon = `store-icons/${app.id}.png`;
+  }
 }
 
 function element(tag) {
@@ -65,6 +67,10 @@ const drawHome = () => vm.runInContext("drawHomeApps()", context);
 draw();
 drawHome();
 assert.deepEqual(homeApps.children, [jukeboxTile]);
+for (const [name, icon] of [["Video Jukebox", "video-jukebox"], ["Trit Browser", "trit-browser"]]) {
+  assert.equal(row(name).children[0].children[0].src, `store-icons/${icon}.png`);
+  assert.equal(buttons(name)[0].textContent, "Open");
+}
 for (const name of ["Pandora", "YouTube Music", "YouTube"]) {
   assert.equal(row(name).children[0].children[0].tag, "img");
   assert.equal(buttons(name)[0].textContent, "Install");

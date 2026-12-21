@@ -80,3 +80,11 @@ launcher runs, without blocking deliberate Shutdown and Reboot. The console
 blank timer is also disabled when the launcher starts. A monitor's own
 power-saving setting is independent. System updates only reload the launcher
 on Home, not while an app or video is open.
+
+## Tribox 0.4.11 — built-in app artwork
+
+Video Jukebox, Trit Browser and Settings use the supplied square icon
+artwork on their existing Home buttons. Video Jukebox and Trit Browser
+also display their artwork in Trit Store. All three PNG icons ship with
+the main Tribox update, so they do not require an internet connection.
+The images are resized to 384 × 384 without cropping or changing the artwork.

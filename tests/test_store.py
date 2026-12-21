@@ -34,6 +34,21 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(apps[app_id]["package"]["icon"])
             self.assertTrue((bundled.parent / "ui/store-icons" / f"{app_id}.png").is_file())
 
+    def test_builtin_artwork_is_installed_and_matches_home_button(self):
+        from PIL import Image
+        ui = ROOT / "package-root/usr/lib/tribox-tv/ui"
+        html = (ui / "index.html").read_text()
+        for button, icon in (("jukebox", "video-jukebox"),
+                             ("browser", "trit-browser"),
+                             ("settings", "settings")):
+            with self.subTest(app=button):
+                self.assertRegex(html, r'<button type="button"[^>]+data-app="' + button
+                                 + r'">\s*<img[^>]+src="store-icons/' + icon + r'\.png"')
+                with Image.open(ui / "store-icons" / (icon + ".png")) as image:
+                    self.assertEqual(image.size, (384, 384))
+                    self.assertEqual(image.format, "PNG")
+                    image.verify()
+
     def test_rejects_unsafe_package_metadata(self):
         for fields in ({"sha256": "a" * 63}, {"web_url": "http://www.pandora.com/"},
                        {"web_url": "https://person:pass@www.pandora.com/"}, {"icon": "yes"}):

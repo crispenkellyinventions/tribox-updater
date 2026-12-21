@@ -3,14 +3,22 @@
 import json
 import re
 from pathlib import Path
+import socket
+import subprocess
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_CATALOG = 65536
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 APP_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CATALOG_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+APP_VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")
+APP_REPOSITORY = "crispenkellyinventions/Tribox-Apps"
+APP_CATALOG = "catalog.json"
+APP_RAW = f"https://raw.githubusercontent.com/{APP_REPOSITORY}/refs/heads/main"
+INSTALL_SOCKET = "/run/tribox-store-install.sock"
+CHROME = "/usr/bin/google-chrome-stable"
 TOKEN_FILE = Path("/etc/tribox-tv/github-token")
 
 
@@ -21,6 +29,27 @@ class CatalogError(ValueError):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *_args):
         return None
+
+
+def app_package(app_id):
+    return f"tribox-{app_id}"
+
+
+def package_info(app):
+    package = app["package"]
+    digest = package["sha256"]
+    url = package["web_url"]
+    icon = package.get("icon", False)
+    if (not APP_VERSION.fullmatch(app["version"]) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or not isinstance(url, str) or len(url) > 2048
+            or type(icon) is not bool
+            or any(character.isspace() or ord(character) < 32 for character in url)):
+        raise ValueError
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.port is not None):
+        raise ValueError
+    return {"sha256": digest, "web_url": url, "icon": icon}
 
 
 def parse_catalog(data):
@@ -42,10 +71,47 @@ def parse_catalog(data):
                 if not isinstance(value, str) or not value.strip() or len(value) > limit:
                     raise ValueError
                 fields[key] = value
+            if "package" in app:
+                fields["package"] = package_info(app)
             clean[app_id] = fields
     except (TypeError, ValueError, KeyError, AttributeError, RecursionError) as error:
         raise CatalogError("The repository catalog has an invalid format.") from error
     return list(clean.values())
+
+
+def installed_versions():
+    try:
+        result = subprocess.run(
+            ("/usr/bin/dpkg-query", "-W", "-f=${Package}\t${db:Status-Status}\t${Version}\n",
+             "tribox-*", "google-chrome-stable"),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    versions = {}
+    for line in result.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) == 3 and fields[1] == "installed":
+            versions[fields[0]] = fields[2]
+    return versions
+
+
+def request_install(app_id):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(900)
+            connection.connect(INSTALL_SOCKET)
+            connection.sendall(app_id.encode("ascii") + b"\n")
+            with connection.makefile("rb") as source:
+                response = json.loads(source.readline(2048))
+        if (type(response["ok"]) is not bool or not isinstance(response["message"], str)
+                or len(response["message"]) > 250):
+            raise ValueError
+        return response["ok"], response["message"]
+    except TimeoutError:
+        return False, "Installation is taking longer than expected. Refresh to check its status."
+    except (OSError, ValueError, KeyError, TypeError):
+        return False, "The Trit Store installer is unavailable. Restart Tribox and try again."
 
 
 def fetch_catalog(repository, path):

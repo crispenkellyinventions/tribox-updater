@@ -35,6 +35,8 @@ let activeCard = 0;
 let idleSeconds = 45;
 let queue = [];
 let catalog = [];
+let storeLoading = false;
+let storeInstalling = null;
 let playingIndex = null;
 let playbackId = 0;
 let attempt = null;
@@ -162,15 +164,26 @@ window.tribox = {
     storeSearch.value = term;
     drawStore();
   },
-  updateStore(entries, text, busy) {
-    if (entries) {
-      catalog = entries;
-      drawStore();
-    }
-    document.getElementById("store-status").textContent = text;
-    storeRefresh.disabled = busy;
+  updateStore(state) {
+    catalog = state.entries;
+    storeLoading = state.busy;
+    storeInstalling = state.installing;
+    document.getElementById("store-status").textContent = state.status;
+    storeRefresh.disabled = storeLoading || Boolean(storeInstalling);
+    drawStore();
   }
 };
+
+function storeButton(app, text, action, value, disabled = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.storeApp = app.id;
+  button.textContent = text;
+  button.setAttribute("aria-label", text + " " + app.name);
+  button.disabled = disabled;
+  button.addEventListener("click", () => send(action, value));
+  return button;
+}
 
 function drawStore() {
   const results = document.getElementById("store-results");
@@ -181,26 +194,42 @@ function drawStore() {
     const item = document.createElement("li");
     const name = document.createElement("h2");
     name.textContent = app.name;
+    if (app.icon) {
+      const image = document.createElement("img");
+      image.className = "store-app-icon";
+      image.alt = "";
+      image.addEventListener("error", () => image.remove(), {once: true});
+      image.src = app.icon;
+      const heading = document.createElement("div");
+      heading.className = "store-app-heading";
+      heading.append(image, name);
+      item.append(heading);
+    } else {
+      item.append(name);
+    }
     const description = document.createElement("p");
     description.textContent = app.description;
     const detail = document.createElement("span");
     detail.className = "store-detail";
-    const installedHere = Object.hasOwn(installed, app.id);
-    detail.textContent = app.version + (installedHere ? " · Installed" : " · Available");
-    item.append(name, description, detail);
-    if (installedHere && app.id !== "trit-store") {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.storeApp = app.id;
-      button.textContent = "Open";
-      button.setAttribute("aria-label", "Open " + app.name);
-      button.addEventListener("click", () => send("open", installed[app.id]));
-      item.append(button);
+    const builtIn = Object.hasOwn(installed, app.id);
+    detail.textContent = (app.installedVersion ?? app.version)
+      + (builtIn || app.installedVersion ? " · Installed" : " · Available");
+    item.append(description, detail);
+    if (builtIn && app.id !== "trit-store") {
+      item.append(storeButton(app, "Open", "open", installed[app.id]));
+    }
+    if (app.installedVersion) {
+      item.append(storeButton(app, "Open", "store-open", app.id));
+    }
+    if (app.canInstall && (!app.installedVersion || app.hasUpdate)) {
+      const text = storeInstalling === app.id ? "Installing…" : app.hasUpdate ? "Update" : "Install";
+      item.append(storeButton(app, text, "store-install", app.id, storeLoading || Boolean(storeInstalling)));
     }
     results.append(item);
   });
   if (focusedApp) {
-    const replacement = Array.from(results.querySelectorAll("button")).find(button => button.dataset.storeApp === focusedApp);
+    const replacement = Array.from(results.querySelectorAll("button:enabled"))
+      .find(button => button.dataset.storeApp === focusedApp);
     (replacement ?? storeSearch).focus();
   }
   if (!results.children.length) {

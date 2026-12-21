@@ -40,3 +40,18 @@ A GitHub Release is the deployment step. Test it on the Tritium or publish it as
 When a transfer fails or its digest differs, the timer checks again at the next interval. If APT unpacked a verified Tribox package before its configuration was interrupted, the updater tries to finish configuring that package on the next run. Release and installation details are recorded in the system journal.
 
 The [updater](package-root/usr/lib/tribox-tv/updater.py), [systemd timer](package-root/usr/lib/systemd/system/tribox-update.timer), and the source used to build each full Tribox release live in this repository. The [Trit Store catalog](catalog.json) uses its own repository configuration.
+
+## Install music apps
+
+In Tribox TV 0.4.8 or later, select **Install** for Pandora or YouTube Music
+in Trit Store, then select **Open**. The first install downloads Chrome from
+Google's signed Ubuntu repository if needed. Use **Home** or **Back** on the
+paired phone remote to leave the music app.
+
+Store installations come from [Tribox-Apps](https://github.com/crispenkellyinventions/Tribox-Apps).
+Publish each app as `downloads/tribox-<id>_<version>_all.deb` and include
+its SHA-256 digest and HTTPS playback URL under `package.sha256` and
+`package.web_url` in the catalog. With `package.icon` set to `true`,
+the Store can load `store-apps/icons/<id>.png` from the same repository.
+The installer checks the digest, Debian package name, version, and
+architecture before giving the package to APT.

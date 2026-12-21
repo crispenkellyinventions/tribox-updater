@@ -180,8 +180,12 @@ h2 { font-size: 1.18em; }
 #store-results li { padding: 1em; background: #17191d; border: 1px solid #4d5158; border-radius: 9px; }
 #store-results h2 { font-size: 1.25em; }
 #store-results p { color: #d4d6db; line-height: 1.45; }
+.store-app-heading { display: flex; align-items: center; gap: .65em; }
+.store-app-heading h2 { margin: 0; }
+.store-app-icon { width: 2.7em; height: 2.7em; object-fit: contain; }
 .store-detail { color: #c2c5cc; display: block; font-size: .82em; }
 #store-results button { margin-top: .75em; }
+#store-results button + button { margin-inline-start: .55em; }
 @media (max-width: 600px) {
   .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app { font-size: 16px; min-height: 52px; }

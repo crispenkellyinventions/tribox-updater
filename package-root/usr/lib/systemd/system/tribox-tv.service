@@ -1,7 +1,7 @@
 [Unit]
 Description=Tribox TV launcher
-Wants=dbus.socket systemd-logind.service
-After=dbus.socket systemd-logind.service systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
+Wants=dbus.socket systemd-logind.service tribox-store-install.socket
+After=dbus.socket systemd-logind.service systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service tribox-store-install.socket
 Conflicts=getty@tty1.service
 ConditionPathExists=/dev/tty0
 ConditionKernelCommandLine=!tribox.recovery=1

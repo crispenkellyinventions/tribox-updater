@@ -24,7 +24,11 @@ import qrcode
 from first_run import FirstRun
 from phone import PhonePairing, lan_ip
 from settings_panel import SettingsPanel
-from store import CatalogError, fetch_catalog, parse_catalog
+from store import (
+    APP_CATALOG, APP_RAW, APP_REPOSITORY, CHROME, CatalogError, app_package,
+    fetch_catalog, installed_versions, parse_catalog, request_install,
+)
+from updater import is_newer
 
 ROOT = Path(__file__).resolve().parent
 HOME_PAGE = (ROOT / "ui" / "index.html").as_uri()
@@ -172,10 +176,16 @@ class Tribox:
         self.jukebox_url = self.settings.get("launcher", "jukebox_url", fallback="")
         self.phone_enabled = self.settings.getboolean("browser", "phone_pairing", fallback=True)
         self.phone_ip = self.settings.get("browser", "phone_ip", fallback="")
-        self.store_repo = self.settings.get("store", "repository", fallback="crispenkellyinventions/tribox-apps")
-        self.store_path = self.settings.get("store", "catalog_path", fallback="catalog.json")
+        self.store_repo = self.settings.get("store", "repository", fallback=APP_REPOSITORY)
+        self.store_path = self.settings.get("store", "catalog_path", fallback=APP_CATALOG)
+        self.store_can_install = (self.store_repo.casefold() == APP_REPOSITORY.casefold()
+                                  and self.store_path == APP_CATALOG)
         self.store_busy = False
         self.catalog = parse_catalog((ROOT / "catalog.json").read_bytes())
+        self.store_versions = installed_versions()
+        self.store_installing = None
+        self.store_status = "Showing the catalog included with this update."
+        self.store_player = None
         self.pairing = None
         self.pair_qr = None
         self.view_app = None
@@ -364,9 +374,10 @@ class Tribox:
         except (ValueError, TypeError, KeyError, AttributeError):
             return
         if action == "ready":
-            settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.catalog,
+            settings = {"idleSeconds": self.idle_seconds, "queue": self.queue, "catalog": self.store_items(),
                         "phoneEnabled": self.phone_enabled, "phoneQr": self.pair_qr}
             self.ui_script("window.tribox.initialize(" + json.dumps(settings, ensure_ascii=True) + ")")
+            self.render_store()
         elif action == "open":
             self.open_app(data)
         elif action == "home":
@@ -377,6 +388,10 @@ class Tribox:
                 self.window.destroy()
         elif action == "store-refresh":
             self.refresh_store()
+        elif action == "store-install":
+            self.install_store_app(data)
+        elif action == "store-open":
+            self.open_store_app(data)
         elif action == "resolve-video" and isinstance(data, dict):
             request_id, address = data.get("id"), data.get("address")
             if type(request_id) is int and 0 < request_id < 2**53 and is_web_url(address):
@@ -434,29 +449,119 @@ class Tribox:
         return GLib.SOURCE_CONTINUE
 
     def refresh_store(self):
-        if self.store_busy:
+        if self.store_busy or self.store_installing:
             return
         if not self.store_repo:
-            self.show_store_update(None, "Showing the catalog included with this update.")
+            self.render_store("Showing the catalog included with this update.")
             return
         self.store_busy = True
-        self.ui_script('window.tribox.updateStore(null, "Checking the repository…", true)')
+        self.render_store("Checking the repository…")
         Thread(target=self.load_store, name="trit-store", daemon=True).start()
 
     def load_store(self):
+        versions = installed_versions()
         try:
             entries = fetch_catalog(self.store_repo, self.store_path)
-            GLib.idle_add(self.show_store_update, entries, "Catalog updated from GitHub.")
+            GLib.idle_add(self.show_store_update, entries, versions, "Catalog updated from GitHub.")
         except CatalogError as error:
-            GLib.idle_add(self.show_store_update, None, str(error) + " Showing the last available catalog.")
+            GLib.idle_add(self.show_store_update, None, versions,
+                          str(error) + " Showing the last available catalog.")
 
-    def show_store_update(self, entries, message):
+    def show_store_update(self, entries, versions, message):
         self.store_busy = False
-        self.ui_script(
-            "window.tribox.updateStore(" + json.dumps(entries, ensure_ascii=True)
-            + ", " + json.dumps(message, ensure_ascii=True) + ", false)"
-        )
+        if entries is not None:
+            self.catalog = entries
+        if not self.store_installing:
+            self.store_versions = versions
+            self.render_store(message)
+        else:
+            self.render_store()
         return GLib.SOURCE_REMOVE
+
+    def store_items(self):
+        items = []
+        for app in self.catalog:
+            app_id = app["id"]
+            item = {key: app[key] for key in ("id", "name", "description", "version")}
+            if (ROOT / "ui" / "store-icons" / f"{app_id}.png").is_file():
+                item["icon"] = f"store-icons/{app_id}.png"
+            if self.store_can_install and "package" in app:
+                current = self.store_versions.get(app_package(app_id))
+                item["canInstall"] = True
+                item["installedVersion"] = current
+                item["hasUpdate"] = bool(current and is_newer(app["version"], current))
+                if app["package"]["icon"] and "icon" not in item:
+                    item["icon"] = f"{APP_RAW}/store-apps/icons/{app_id}.png"
+            items.append(item)
+        return items
+
+    def render_store(self, status=None):
+        if status is not None:
+            self.store_status = status
+        state = {"entries": self.store_items(), "status": self.store_status,
+                 "busy": self.store_busy, "installing": self.store_installing}
+        self.ui_script("window.tribox.updateStore(" + json.dumps(state, ensure_ascii=True) + ")")
+
+    def find_store_app(self, app_id):
+        if self.active_app != "store" or not self.store_can_install:
+            return None
+        return next((app for app in self.catalog if app["id"] == app_id and "package" in app), None)
+
+    def install_store_app(self, app_id):
+        app = self.find_store_app(app_id)
+        if not app or self.store_installing or self.store_busy:
+            return
+        self.store_installing = app["id"]
+        self.render_store(f'Installing {app["name"]}…')
+        Thread(target=self.install_store_in_background, args=(app["id"],),
+               name="trit-store-install", daemon=True).start()
+
+    def install_store_in_background(self, app_id):
+        _success, message = request_install(app_id)
+        GLib.idle_add(self.finish_store_install, installed_versions(), message)
+
+    def finish_store_install(self, versions, message):
+        self.store_installing = None
+        self.store_versions = versions
+        self.render_store(message)
+        return GLib.SOURCE_REMOVE
+
+    def open_store_app(self, app_id):
+        app = self.find_store_app(app_id)
+        if not app or app_package(app["id"]) not in self.store_versions or self.store_player:
+            return
+        profile = Path.home() / ".local" / "share" / "tribox-apps" / app["id"]
+        try:
+            self.store_player = subprocess.Popen(
+                (CHROME, "--ozone-platform=wayland", "--no-first-run", "--no-default-browser-check",
+                 f"--user-data-dir={profile}", f'--app={app["package"]["web_url"]}'),
+            )
+        except OSError:
+            self.render_store(f'{app["name"]} could not open in Chrome.')
+            return
+        self.view_app = "store-player"
+        self.set_active_app("store-player")
+        GLib.timeout_add(250, self.check_store_player, self.store_player, app["name"])
+
+    def check_store_player(self, process, name):
+        result = process.poll()
+        if result is None:
+            return GLib.SOURCE_CONTINUE
+        self.store_player = None
+        if self.view_app == "store-player":
+            self.view_app = None
+            self.set_active_app("store")
+            self.ui.grab_focus()
+            if result:
+                self.render_store(f"{name} could not open in Chrome.")
+        return GLib.SOURCE_REMOVE
+
+    def close_store_player(self):
+        if self.store_player and self.store_player.poll() is None:
+            try:
+                self.store_player.terminate()
+            except ProcessLookupError:
+                pass
 
     def start_video_resolution(self):
         if self.video_resolution_busy or self.pending_video_resolution is None:
@@ -511,6 +616,7 @@ class Tribox:
 
     def go_home(self, *_):
         self.pair_panel.hide()
+        self.close_store_player()
         self.set_active_app("home")
         if self.browser_ready:
             self.browser.stop_loading()
@@ -676,6 +782,9 @@ class Tribox:
         elif self.view_app is None:
             self.ui.grab_focus()
             self.ui_script("window.tribox?.navigate(" + json.dumps(command) + ")")
+        elif self.view_app == "store-player":
+            if command == "back":
+                self.go_home()
         elif self.view_app == "settings" and self.settings_panel.navigate_network(command):
             return
         elif command == "back":
@@ -704,6 +813,7 @@ class Tribox:
         return False
 
     def on_destroy(self, *_):
+        self.close_store_player()
         self.close_pairing()
         if Gtk.main_level():
             Gtk.main_quit()

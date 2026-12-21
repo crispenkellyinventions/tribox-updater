@@ -18,6 +18,28 @@
       "name": "Trit Store",
       "description": "Browse the Tribox app catalog and check the repository for new entries.",
       "version": "0.3.0"
+    },
+    {
+      "id": "pandora",
+      "name": "Pandora",
+      "description": "Play your Pandora stations on the TV.",
+      "version": "1.0.1",
+      "package": {
+        "sha256": "4c263910f1c16d9ad1108ba5558f9788bf5437bde33acd785f9714090e841db5",
+        "web_url": "https://www.pandora.com/",
+        "icon": true
+      }
+    },
+    {
+      "id": "youtube-music",
+      "name": "YouTube Music",
+      "description": "Play songs and playlists from YouTube Music on the TV.",
+      "version": "1.0.1",
+      "package": {
+        "sha256": "6875734084235ae66d60c8d480783326a8f29f772838bf6fd242b4f17813a188",
+        "web_url": "https://music.youtube.com/",
+        "icon": true
+      }
     }
   ]
 }

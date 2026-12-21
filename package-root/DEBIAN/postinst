@@ -17,6 +17,9 @@ case "${1:-}" in
 
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
+      if systemctl is-active --quiet tribox-tv.service; then
+        systemctl start --no-block tribox-store-install.socket
+      fi
       if systemctl is-active --quiet NetworkManager.service; then
         systemctl reload NetworkManager.service || true
       fi

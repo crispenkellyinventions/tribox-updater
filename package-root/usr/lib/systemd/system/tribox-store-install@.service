@@ -1,0 +1,12 @@
+[Unit]
+Description=Install an app from Tribox-Apps
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /usr/lib/tribox-tv/store_installer.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+StateDirectory=tribox-store
+StateDirectoryMode=0755
+UMask=0022

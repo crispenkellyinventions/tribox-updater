@@ -1,0 +1,13 @@
+[Unit]
+Description=Trit Store app installation socket
+
+[Socket]
+ListenStream=/run/tribox-store-install.sock
+SocketUser=tribox-tv
+SocketMode=0600
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

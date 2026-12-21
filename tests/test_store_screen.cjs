@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const ui = path.join(__dirname, "../package-root/usr/lib/tribox-tv/ui");
 const script = fs.readFileSync(path.join(ui, "screen.js"), "utf8");
 const installed = script.match(/^const installed = .*;$/m)[0];
-const start = script.indexOf("function storeButton(");
+const start = script.indexOf("function drawHomeApps(");
 const end = script.indexOf('\nstoreSearch.addEventListener', start);
 const catalog = JSON.parse(fs.readFileSync(path.join(ui, "../catalog.json"), "utf8")).apps;
 for (const app of catalog.filter(entry => entry.package)) {
@@ -17,15 +17,27 @@ for (const app of catalog.filter(entry => entry.package)) {
 function element(tag) {
   return {
     tag, children: [], dataset: {}, handlers: {},
-    append(...children) { this.children.push(...children); },
+    append(...children) {
+      for (const child of children) {
+        child.parent = this;
+        this.children.push(child);
+      }
+    },
     replaceChildren() { this.children.length = 0; },
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); },
     contains() { return false; },
     addEventListener(kind, callback) { this.handlers[kind] = callback; },
-    setAttribute(key, value) { this[key] = value; }
+    setAttribute(key, value) { this[key] = value; },
+    getAttribute(key) { return this[key] ?? null; },
+    removeAttribute(key) { delete this[key]; }
   };
 }
 
 const results = element("ul");
+const homeApps = element("nav");
+const jukeboxTile = element("button");
+jukeboxTile.dataset.app = "jukebox";
+homeApps.append(jukeboxTile);
 const storeSearch = {value: ""};
 const actions = [];
 const document = {
@@ -36,7 +48,8 @@ const document = {
   }
 };
 const context = vm.createContext({
-  document, catalog, storeSearch, storeLoading: false, storeInstalling: null,
+  document, catalog, storeSearch, storeLoading: false, storeInstalling: null, storeUpdating: false,
+  homeApps, installedTiles: new Map(), messageHandler: {},
   send: (...args) => actions.push(args)
 });
 vm.runInContext(installed + "\n" + script.slice(start, end), context);
@@ -46,8 +59,11 @@ const row = name => results.children.find(item => item.children.some(child =>
 ));
 const buttons = name => row(name).children.filter(child => child.tag === "button");
 const pandora = catalog.find(app => app.id === "pandora");
+const drawHome = () => vm.runInContext("drawHomeApps()", context);
 
 draw();
+drawHome();
+assert.deepEqual(homeApps.children, [jukeboxTile]);
 for (const name of ["Pandora", "YouTube Music"]) {
   assert.equal(row(name).children[0].children[0].tag, "img");
   assert.equal(buttons(name)[0].textContent, "Install");
@@ -56,6 +72,15 @@ for (const name of ["Pandora", "YouTube Music"]) {
 buttons("Pandora")[0].handlers.click();
 buttons("Trit Browser")[0].handlers.click();
 assert.deepEqual(actions, [["store-install", "pandora"], ["open", "browser"]]);
+
+context.storeLoading = true;
+draw();
+assert.equal(buttons("Pandora")[0].disabled, false);
+context.storeLoading = false;
+context.storeUpdating = true;
+draw();
+assert.equal(buttons("Pandora")[0].disabled, true);
+context.storeUpdating = false;
 
 context.storeInstalling = "pandora";
 draw();
@@ -66,9 +91,19 @@ assert.equal(buttons("YouTube Music")[0].disabled, true);
 context.storeInstalling = null;
 pandora.installedVersion = pandora.version;
 draw();
+drawHome();
 assert.equal(buttons("Pandora")[0].textContent, "Open");
 buttons("Pandora")[0].handlers.click();
 assert.deepEqual(actions.at(-1), ["store-open", "pandora"]);
+const homeTile = homeApps.children[1];
+assert.equal(homeTile.children[0].src, "store-icons/pandora.png");
+assert.equal(homeTile.children[1].textContent, "Pandora");
+context.homeTile = homeTile;
+vm.runInContext("openHomeTile(homeTile)", context);
+assert.deepEqual(actions.at(-1), ["store-open", "pandora"]);
+drawHome();
+assert.equal(homeApps.children.length, 2);
+assert.equal(homeApps.children[1], homeTile);
 
 pandora.installedVersion = "1.0.0";
 pandora.hasUpdate = true;
@@ -78,4 +113,11 @@ storeSearch.value = "youtube";
 draw();
 assert.equal(results.children.length, 1);
 assert.equal(buttons("YouTube Music")[0].textContent, "Install");
-console.log("Store install, icons, loading, open, update, search, and built-in controls passed.");
+const youtube = catalog.find(app => app.id === "youtube-music");
+youtube.installedVersion = youtube.version;
+drawHome();
+assert.equal(homeApps.children[2].children[0].src, "store-icons/youtube-music.png");
+delete pandora.installedVersion;
+drawHome();
+assert.deepEqual(homeApps.children.map(tile => tile.dataset.storeApp ?? tile.dataset.app), ["jukebox", "youtube-music"]);
+console.log("Store controls and launcher tiles for installed apps passed.");

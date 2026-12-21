@@ -53,6 +53,31 @@ class PhoneNavigationTests(unittest.TestCase):
         self.assertEqual(self.send("store-search", "x" * 161), 400)
         self.assertEqual(self.events, [("store-search", "Video"), ("store-search", "")])
 
+    def test_paired_phone_can_issue_direct_install_open_and_update(self):
+        actions = [("store-install", "pandora"), ("store-open", "youtube-music"), ("check-update", "")]
+        for action, value in actions:
+            with self.subTest(action=action):
+                self.assertEqual(self.send(action, value, authorized=False), 403)
+                self.assertEqual(self.send(action, value, same_origin=False), 403)
+                self.assertEqual(self.send(action, value), 204)
+        self.assertEqual(self.send("store-install", "../pandora"), 400)
+        self.assertEqual(self.send("check-update", "another.service"), 400)
+        self.assertEqual(self.events, actions)
+
+    def test_phone_reads_live_store_and_update_state(self):
+        self.pairing.set_active_app("store")
+        store = {"entries": [{"id": "pandora", "canInstall": True}], "installing": "pandora"}
+        update = {"busy": True, "status": "Tribox 0.4.9"}
+        self.pairing.set_controls(store, update)
+        connection = http.client.HTTPConnection(self.host, timeout=2)
+        try:
+            connection.request("GET", "/state", headers={"X-Tribox-Token": self.pairing.token})
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.load(response), {"app": "store", "store": store, "update": update})
+        finally:
+            connection.close()
+
 
 if __name__ == "__main__":
     unittest.main()

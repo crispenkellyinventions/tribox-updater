@@ -25,10 +25,10 @@ from first_run import FirstRun
 from phone import PhonePairing, lan_ip
 from settings_panel import SettingsPanel
 from store import (
-    APP_CATALOG, APP_RAW, APP_REPOSITORY, CHROME, CatalogError, app_package,
-    fetch_catalog, installed_versions, parse_catalog, request_install,
+    APP_CATALOG, APP_RAW, APP_REPOSITORY, CHROME, MAX_CATALOG, CatalogError, app_package,
+    fetch_catalog, installed_versions, parse_catalog, request_install, request_update,
 )
-from updater import is_newer
+from updater import atomic_text, is_newer
 
 ROOT = Path(__file__).resolve().parent
 HOME_PAGE = (ROOT / "ui" / "index.html").as_uri()
@@ -182,10 +182,24 @@ class Tribox:
                                   and self.store_path == APP_CATALOG)
         self.store_busy = False
         self.catalog = parse_catalog((ROOT / "catalog.json").read_bytes())
+        self.store_cache = DATA / "store-catalog.json"
+        if self.store_can_install:
+            try:
+                with self.store_cache.open("rb") as cached:
+                    self.catalog = parse_catalog(cached.read(MAX_CATALOG + 1))
+            except FileNotFoundError:
+                pass
+            except (OSError, CatalogError):
+                logging.warning("Could not use the saved Trit Store catalog.")
         self.store_versions = installed_versions()
         self.store_installing = None
         self.store_status = "Showing the catalog included with this update."
         self.store_player = None
+        self.phone_store_state = None
+        self.running_version = BUILD_VERSION.read_text(encoding="ascii").strip()
+        self.reload_on_update = os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes"
+        self.update_busy = False
+        self.update_status = f"Tribox {self.running_version}"
         self.pairing = None
         self.pair_qr = None
         self.view_app = None
@@ -247,8 +261,7 @@ class Tribox:
             self.window.fullscreen()
         if self.setup is None:
             self.start_launcher()
-        self.running_version = BUILD_VERSION.read_text(encoding="ascii").strip()
-        if os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes":
+        if self.reload_on_update:
             GLib.timeout_add_seconds(10, self.check_for_installed_update)
 
     def finish_setup(self):
@@ -382,10 +395,6 @@ class Tribox:
             self.open_app(data)
         elif action == "home":
             self.go_home()
-        elif action == "reload-after-update":
-            if (os.environ.get("TRIBOX_RELAUNCH_ON_UPDATE") == "yes"
-                    and self.view_app is None and self.update_is_ready()):
-                self.window.destroy()
         elif action == "store-refresh":
             self.refresh_store()
         elif action == "store-install":
@@ -422,13 +431,14 @@ class Tribox:
             if self.settings_panel is None:
                 self.settings_panel = SettingsPanel(
                     self.go_home, self.update_pairing if self.phone_enabled else lambda: None,
-                    self.running_version,
+                    self.check_for_updates, self.running_version,
                 )
                 self.stack.add_named(self.settings_panel, "settings")
                 self.settings_panel.show_all()
             self.ui_script("window.tribox.suspendHome()")
             self.view_app = "settings"
             self.stack.set_visible_child_name("settings")
+            self.settings_panel.show_update(self.update_status, self.update_busy or bool(self.store_installing))
             self.settings_panel.open()
         elif app == "store":
             self.ui_script("window.tribox.showStore()")
@@ -443,10 +453,38 @@ class Tribox:
         except (OSError, UnicodeError):
             return False
 
-    def check_for_installed_update(self):
-        if self.view_app is None and self.update_is_ready():
-            self.ui_script("window.tribox?.reloadIfIdle()")
-        return GLib.SOURCE_CONTINUE
+    def check_for_installed_update(self, once=False):
+        if (self.reload_on_update and self.setup is None and self.active_app == "home"
+                and self.view_app is None and not self.update_busy and not self.store_installing
+                and self.update_is_ready()):
+            self.window.destroy()
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_REMOVE if once else GLib.SOURCE_CONTINUE
+
+    def check_for_updates(self, *_):
+        if self.update_busy or self.store_installing:
+            return
+        if self.update_is_ready():
+            self.finish_update_check(True, self.update_status)
+            return
+        self.update_busy = True
+        self.update_status = "Checking for Tribox updates…"
+        self.render_store()
+        Thread(target=self.run_update_check, name="tribox-update-check", daemon=True).start()
+
+    def run_update_check(self):
+        success, message = request_update()
+        GLib.idle_add(self.finish_update_check, success, message)
+
+    def finish_update_check(self, success, message):
+        self.update_busy = False
+        ready = success and self.update_is_ready()
+        self.update_status = "Update installed. Select Home to apply it." if ready else message
+        self.render_store()
+        if (ready and self.reload_on_update and self.active_app in ("home", "settings")
+                and not (self.settings_panel and self.settings_panel.dialog)):
+            self.go_home()
+        return GLib.SOURCE_REMOVE
 
     def refresh_store(self):
         if self.store_busy or self.store_installing:
@@ -456,22 +494,28 @@ class Tribox:
             return
         self.store_busy = True
         self.render_store("Checking the repository…")
-        Thread(target=self.load_store, name="trit-store", daemon=True).start()
+        Thread(target=self.load_store, args=(self.store_versions,), name="trit-store", daemon=True).start()
 
-    def load_store(self):
+    def load_store(self, previous_versions):
         versions = installed_versions()
         try:
             entries = fetch_catalog(self.store_repo, self.store_path)
-            GLib.idle_add(self.show_store_update, entries, versions, "Catalog updated from GitHub.")
+            if self.store_can_install:
+                try:
+                    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    atomic_text(self.store_cache, json.dumps({"version": 1, "apps": entries}), 0o600)
+                except OSError:
+                    logging.warning("Could not save the Trit Store catalog.")
+            GLib.idle_add(self.show_store_update, entries, versions, previous_versions, "Catalog updated from GitHub.")
         except CatalogError as error:
-            GLib.idle_add(self.show_store_update, None, versions,
+            GLib.idle_add(self.show_store_update, None, versions, previous_versions,
                           str(error) + " Showing the last available catalog.")
 
-    def show_store_update(self, entries, versions, message):
+    def show_store_update(self, entries, versions, previous_versions, message):
         self.store_busy = False
         if entries is not None:
             self.catalog = entries
-        if not self.store_installing:
+        if not self.store_installing and self.store_versions is previous_versions:
             self.store_versions = versions
             self.render_store(message)
         else:
@@ -499,17 +543,21 @@ class Tribox:
         if status is not None:
             self.store_status = status
         state = {"entries": self.store_items(), "status": self.store_status,
-                 "busy": self.store_busy, "installing": self.store_installing}
+                 "busy": self.store_busy, "installing": self.store_installing, "updating": self.update_busy}
+        self.phone_store_state = state
+        self.publish_phone_controls()
+        if self.settings_panel:
+            self.settings_panel.show_update(self.update_status, self.update_busy or bool(self.store_installing))
         self.ui_script("window.tribox.updateStore(" + json.dumps(state, ensure_ascii=True) + ")")
 
     def find_store_app(self, app_id):
-        if self.active_app != "store" or not self.store_can_install:
+        if not self.store_can_install:
             return None
         return next((app for app in self.catalog if app["id"] == app_id and "package" in app), None)
 
     def install_store_app(self, app_id):
         app = self.find_store_app(app_id)
-        if not app or self.store_installing or self.store_busy:
+        if self.active_app != "store" or not app or self.store_installing or self.update_busy:
             return
         self.store_installing = app["id"]
         self.render_store(f'Installing {app["name"]}…')
@@ -528,8 +576,10 @@ class Tribox:
 
     def open_store_app(self, app_id):
         app = self.find_store_app(app_id)
-        if not app or app_package(app["id"]) not in self.store_versions or self.store_player:
+        if (self.active_app not in ("home", "store") or not app or self.store_player
+                or app_package(app["id"]) not in self.store_versions):
             return
+        from_home = self.active_app == "home"
         profile = Path.home() / ".local" / "share" / "tribox-apps" / app["id"]
         try:
             self.store_player = subprocess.Popen(
@@ -537,23 +587,32 @@ class Tribox:
                  f"--user-data-dir={profile}", f'--app={app["package"]["web_url"]}'),
             )
         except OSError:
-            self.render_store(f'{app["name"]} could not open in Chrome.')
+            self.show_store_open_error(app["name"])
             return
+        self.ui_script("window.tribox.suspendHome()")
         self.view_app = "store-player"
         self.set_active_app("store-player")
-        GLib.timeout_add(250, self.check_store_player, self.store_player, app["name"])
+        GLib.timeout_add(250, self.check_store_player, self.store_player, app["name"], from_home)
 
-    def check_store_player(self, process, name):
+    def show_store_open_error(self, name):
+        self.set_active_app("store")
+        self.ui_script("window.tribox.showStore()")
+        self.render_store(f"{name} could not open in Chrome.")
+
+    def check_store_player(self, process, name, from_home):
         result = process.poll()
         if result is None:
             return GLib.SOURCE_CONTINUE
         self.store_player = None
         if self.view_app == "store-player":
             self.view_app = None
-            self.set_active_app("store")
             self.ui.grab_focus()
             if result:
-                self.render_store(f"{name} could not open in Chrome.")
+                self.show_store_open_error(name)
+            elif from_home:
+                self.go_home()
+            else:
+                self.set_active_app("store")
         return GLib.SOURCE_REMOVE
 
     def close_store_player(self):
@@ -630,6 +689,8 @@ class Tribox:
         self.stack.set_visible_child_name("launcher")
         self.ui.grab_focus()
         self.ui_script("window.tribox.showHome()")
+        if self.reload_on_update:
+            GLib.idle_add(self.check_for_installed_update, True)
 
     def browser_policy(self, view, decision, decision_type):
         if decision_type not in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
@@ -708,6 +769,7 @@ class Tribox:
             self.close_pairing()
             self.pairing = PhonePairing(self.phone_event, address, ROOT / "ui")
             self.pairing.set_active_app(self.active_app)
+            self.publish_phone_controls()
             code = qrcode.QRCode(box_size=4, border=4)
             code.add_data(self.pairing.url)
             pixels = BytesIO()
@@ -738,12 +800,20 @@ class Tribox:
     def phone_event(self, token, action, value):
         GLib.idle_add(self.apply_phone_event, token, action, value)
 
+    def publish_phone_controls(self):
+        if self.pairing:
+            self.pairing.set_controls(self.phone_store_state, {
+                "busy": self.update_busy or bool(self.store_installing), "status": self.update_status,
+            })
+
     def apply_phone_event(self, token, action, value):
         if not self.pairing or token != self.pairing.token:
             return GLib.SOURCE_REMOVE
         dialog = self.settings_panel.dialog if self.settings_panel else None
         if action == "navigate":
             self.navigate_phone(value, dialog)
+        elif action == "check-update":
+            self.check_for_updates()
         elif dialog is not None:
             if action == "home":
                 dialog.response(Gtk.ResponseType.CANCEL)
@@ -762,6 +832,10 @@ class Tribox:
             self.address.set_text(value)
         elif action == "store-search" and self.active_app == "store":
             self.ui_script("window.tribox.searchStore(" + json.dumps(value, ensure_ascii=True) + ")")
+        elif action == "store-install":
+            self.install_store_app(value)
+        elif action == "store-open":
+            self.open_store_app(value)
         elif action == "queue-video" and is_web_url(value):
             if self.active_app != "jukebox" or self.view_app:
                 self.go_home()

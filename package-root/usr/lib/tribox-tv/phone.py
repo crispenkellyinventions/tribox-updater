@@ -11,6 +11,8 @@ import socket
 import subprocess
 from threading import Thread
 
+from store import APP_ID
+
 
 def lan_ip(preferred):
     if preferred:
@@ -91,7 +93,12 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, data, mime)
         elif self.path == "/state":
             if self.authorized():
-                body = json.dumps({"app": server.active_app}).encode("ascii")
+                app = server.active_app
+                store, update = server.controls
+                state = {"app": app, "update": update}
+                if app == "store":
+                    state["store"] = store
+                body = json.dumps(state).encode("ascii")
                 self.reply(200, body, "application/json")
             else:
                 self.reply(403)
@@ -126,8 +133,11 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "store-search":
                 if len(value) > 160 or "\x00" in value:
                     raise ValueError
-            elif action == "home":
+            elif action in ("home", "check-update"):
                 if value:
+                    raise ValueError
+            elif action in ("store-install", "store-open"):
+                if len(value) > 70 or not APP_ID.fullmatch(value):
                     raise ValueError
             elif action not in ("edit", "open", "queue-video") or "\x00" in value:
                 raise ValueError
@@ -156,6 +166,7 @@ class PhonePairing:
         self.server.assets = assets
         self.server.apps = frozenset(re.findall(r'data-app="([a-z-]+)"', markup))
         self.server.active_app = "home"
+        self.server.controls = (None, None)
         self.server.notify = notify
         self.server.token = self.token
         self.url = f"http://{self.server.expected_host}/#{self.token}"
@@ -168,6 +179,9 @@ class PhonePairing:
 
     def set_active_app(self, app):
         self.server.active_app = app
+
+    def set_controls(self, store, update):
+        self.server.controls = (store, update)
 
     def close(self):
         self.server.shutdown()

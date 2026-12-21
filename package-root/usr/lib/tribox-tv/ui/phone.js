@@ -6,6 +6,12 @@ const form = document.getElementById("address");
 const input = document.getElementById("text");
 const storeForm = document.getElementById("store-tools");
 const storeInput = document.getElementById("phone-store-search");
+const storePanel = document.getElementById("phone-store");
+const storeApps = document.getElementById("phone-store-apps");
+const storeStatus = document.getElementById("phone-store-status");
+const updatePanel = document.getElementById("phone-update");
+const updateButton = document.getElementById("phone-update-button");
+const updateStatus = document.getElementById("phone-update-status");
 const videoForm = document.getElementById("add-video");
 const videoInput = document.getElementById("video-link");
 const linkStatus = document.getElementById("link-status");
@@ -18,11 +24,56 @@ const labels = new Map(cards.map(card => [card.dataset.app, card.textContent.tri
 let commands = Promise.resolve();
 let connected = false;
 let activeApp;
+let storeState;
+let shownStore;
 
-function showState(app) {
+function storeAction(app, label, action, disabled = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.setAttribute("aria-label", label + " " + app.name);
+  button.disabled = disabled;
+  button.addEventListener("click", () => send(action, app.id));
+  return button;
+}
+
+function showStore() {
+  if (!storeState) return;
+  const term = storeInput.value.trim().toLowerCase();
+  const key = JSON.stringify([storeState, term]);
+  if (shownStore === key) return;
+  shownStore = key;
+  storeStatus.textContent = storeState.status;
+  storeApps.replaceChildren();
+  for (const app of storeState.entries) {
+    if (!app.canInstall || !(app.name + " " + app.description).toLowerCase().includes(term)) continue;
+    const row = document.createElement("div");
+    row.className = "phone-store-app";
+    const title = document.createElement("strong");
+    title.textContent = app.name;
+    const buttons = document.createElement("div");
+    buttons.className = "phone-store-buttons";
+    if (app.installedVersion) buttons.append(storeAction(app, "Open", "store-open"));
+    if (!app.installedVersion || app.hasUpdate) {
+      const label = storeState.installing === app.id ? "Installing…" : app.hasUpdate ? "Update" : "Install";
+      buttons.append(storeAction(app, label, "store-install", Boolean(storeState.installing) || storeState.updating));
+    }
+    row.append(title, buttons);
+    storeApps.append(row);
+  }
+}
+
+function showState({app, store, update}) {
   remote.hidden = false;
   connection.hidden = true;
-  storeForm.hidden = app !== "store";
+  storePanel.hidden = app !== "store";
+  storeState = store;
+  showStore();
+  updatePanel.hidden = !update;
+  if (update) {
+    updateButton.disabled = update.busy;
+    updateStatus.textContent = update.status;
+  }
   if (activeApp !== app) {
     if (app === "browser") document.getElementById("browser-tools").open = true;
     if (app === "jukebox") document.getElementById("jukebox-tools").open = true;
@@ -32,7 +83,8 @@ function showState(app) {
     if (card.dataset.app === app) card.setAttribute("aria-current", "true");
     else card.removeAttribute("aria-current");
   }
-  const message = labels.has(app) ? `${labels.get(app)} is open on TV.` : "TV Home is open.";
+  const message = app === "store-player" ? "A music app is open on TV."
+    : labels.has(app) ? `${labels.get(app)} is open on TV.` : "TV Home is open.";
   if (status.textContent !== message) status.textContent = message;
 }
 
@@ -47,9 +99,9 @@ async function updateState() {
   try {
     const response = await fetch("/state", {headers, signal: AbortSignal.timeout(4000)});
     if (!response.ok) throw new Error("Pairing unavailable");
-    const {app} = await response.json();
+    const state = await response.json();
     connected = true;
-    showState(app);
+    showState(state);
   } catch (_) {
     disconnected();
   } finally {
@@ -88,6 +140,7 @@ for (const card of cards) {
   card.addEventListener("click", () => send("app", card.dataset.app));
 }
 home.addEventListener("click", () => send("home"));
+updateButton.addEventListener("click", () => send("check-update"));
 for (const button of remote.querySelectorAll("[data-nav]")) {
   button.addEventListener("click", () => send("navigate", button.dataset.nav));
 }
@@ -97,6 +150,7 @@ storeForm.addEventListener("submit", async event => {
     linkStatus.textContent = "Search sent to Trit Store.";
   }
 });
+storeInput.addEventListener("input", showStore);
 let editTimer;
 input.addEventListener("input", () => {
   clearTimeout(editTimer);

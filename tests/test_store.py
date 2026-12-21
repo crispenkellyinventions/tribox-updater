@@ -112,3 +112,13 @@ class InstallTests(unittest.TestCase):
             store_installer.reply_to(client)
         install.assert_not_called()
         self.assertFalse(json.loads(client.sendall.call_args.args[0])["ok"])
+
+    def test_update_opcode_starts_only_the_existing_updater(self):
+        client = Mock()
+        client.makefile.return_value = io.BytesIO(b"UPDATE\n")
+        with patch.object(store_installer, "command") as command, \
+                patch.object(store_installer, "install_app") as install:
+            store_installer.reply_to(client)
+        command.assert_called_once_with("/usr/bin/systemctl", "start", "tribox-update.service")
+        install.assert_not_called()
+        self.assertTrue(json.loads(client.sendall.call_args.args[0])["ok"])

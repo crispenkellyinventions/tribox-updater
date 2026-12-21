@@ -27,7 +27,15 @@ html:has(.phone), .phone { overflow: auto; }
 .phone details { border-top: 1px solid #484b50; }
 .phone summary { padding: 11px 0; cursor: pointer; }
 .phone form { margin-bottom: 12px; }
-.phone #store-tools { margin-top: 12px; }
+#phone-update-button { width: 100%; min-height: 44px; }
+#phone-update-status, #phone-store-status { font-size: .9rem; }
+#phone-store-apps { display: grid; gap: 8px; }
+.phone-store-app {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid #4d5158; border-radius: 9px; background: #17191d;
+}
+.phone-store-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone-store-buttons button { min-height: 44px; }
 .phone input { min-width: 0; font-size: 16px; }
 .phone #link-status:empty { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

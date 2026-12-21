@@ -1,4 +1,4 @@
-"""Install verified packages from the official Tribox Apps repository."""
+"""Handle local Tribox update requests and install verified Store packages."""
 
 import fcntl
 import hashlib
@@ -14,7 +14,7 @@ from urllib.error import URLError
 from urllib.request import Request, build_opener
 
 from store import (
-    APP_CATALOG, APP_ID, APP_RAW, MAX_CATALOG, CatalogError, NoRedirect,
+    APP_CATALOG, APP_ID, APP_RAW, MAX_CATALOG, UPDATE_REQUEST, CatalogError, NoRedirect,
     app_package, installed_versions, parse_catalog,
 )
 from updater import PACKAGE_LIMIT, UpdateError, command, is_newer
@@ -148,9 +148,14 @@ def reply_to(connection):
         app_id = ""
     connection.settimeout(None)
     try:
-        if not line.endswith(b"\n") or len(app_id) > 70 or not APP_ID.fullmatch(app_id):
+        if line == UPDATE_REQUEST.encode("ascii") + b"\n":
+            command("/usr/bin/systemctl", "start", "tribox-update.service")
+            message = "The Tribox update check finished."
+        elif line.endswith(b"\n") and len(app_id) <= 70 and APP_ID.fullmatch(app_id):
+            message = install_app(app_id)
+        else:
             raise InstallError("The requested app ID is invalid.")
-        response = {"ok": True, "message": install_app(app_id)}
+        response = {"ok": True, "message": message}
     except (CatalogError, InstallError, UpdateError) as error:
         logging.warning("Store installation failed: %s", error)
         response = {"ok": False, "message": str(error)}

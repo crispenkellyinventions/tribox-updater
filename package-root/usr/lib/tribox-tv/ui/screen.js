@@ -5,7 +5,8 @@ const splash = document.getElementById("splash");
 const gears = document.getElementById("gears");
 const home = document.getElementById("home");
 const launcher = home.querySelector(".home-content");
-const cards = Array.from(home.querySelectorAll("[data-app]"));
+const homeApps = home.querySelector(".apps");
+const installedTiles = new Map();
 const jukebox = document.getElementById("jukebox");
 const store = document.getElementById("store");
 const storeSearch = document.getElementById("store-search");
@@ -31,12 +32,13 @@ let idleTimer;
 let bootTimer;
 let startupReady = false;
 let splashDone = false;
-let activeCard = 0;
+let activeCard = homeApps.querySelector("[data-app]");
 let idleSeconds = 45;
 let queue = [];
 let catalog = [];
 let storeLoading = false;
 let storeInstalling = null;
+let storeUpdating = false;
 let playingIndex = null;
 let playbackId = 0;
 let attempt = null;
@@ -64,7 +66,10 @@ function restoreLauncher(focus = false) {
   home.classList.remove("idle");
   launcher.inert = false;
   launcher.removeAttribute("aria-hidden");
-  if (focus || wasIdle) cards[activeCard].focus();
+  if (focus || wasIdle) {
+    const tile = homeApps.contains(activeCard) ? activeCard : homeApps.querySelector("[data-app]");
+    tile?.focus();
+  }
   idleTimer = setTimeout(() => {
     home.classList.add("idle");
     if (launcher.contains(document.activeElement)) document.activeElement.blur();
@@ -100,6 +105,7 @@ function initialize(settings) {
   showPhoneQR(settings.phoneQr);
   queue = settings.queue;
   catalog = settings.catalog;
+  drawHomeApps();
   drawQueue();
   drawStore();
   startupReady = true;
@@ -134,9 +140,6 @@ window.tribox = {
   initialize,
   bootStatus,
   showHome,
-  reloadIfIdle() {
-    if (!home.hidden && home.classList.contains("idle")) send("reload-after-update");
-  },
   suspendHome() {
     clearTimeout(idleTimer);
     stopMotion();
@@ -168,11 +171,55 @@ window.tribox = {
     catalog = state.entries;
     storeLoading = state.busy;
     storeInstalling = state.installing;
+    storeUpdating = state.updating;
     document.getElementById("store-status").textContent = state.status;
     storeRefresh.disabled = storeLoading || Boolean(storeInstalling);
+    drawHomeApps();
     drawStore();
   }
 };
+
+function drawHomeApps() {
+  const apps = catalog.filter(app => app.installedVersion);
+  const ids = new Set(apps.map(app => app.id));
+  for (const [id, tile] of installedTiles) {
+    if (!ids.has(id)) {
+      tile.button.remove();
+      installedTiles.delete(id);
+    }
+  }
+  for (const app of apps) {
+    let tile = installedTiles.get(app.id);
+    if (!tile) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "app";
+      button.dataset.storeApp = app.id;
+      const icon = document.createElement("img");
+      icon.className = "home-app-icon";
+      icon.alt = "";
+      icon.hidden = true;
+      icon.addEventListener("error", () => { icon.hidden = true; });
+      const name = document.createElement("span");
+      button.append(icon, name);
+      homeApps.append(button);
+      tile = {button, icon, name};
+      installedTiles.set(app.id, tile);
+    }
+    tile.name.textContent = app.name;
+    if (tile.icon.getAttribute("src") !== (app.icon || null)) {
+      tile.icon.hidden = !app.icon;
+      if (app.icon) tile.icon.src = app.icon;
+      else tile.icon.removeAttribute("src");
+    }
+  }
+}
+
+function openHomeTile(card) {
+  if (card.dataset.storeApp) send("store-open", card.dataset.storeApp);
+  else if (card.dataset.app === "jukebox" && !messageHandler) window.tribox.showJukebox();
+  else send("open", card.dataset.app);
+}
 
 function storeButton(app, text, action, value, disabled = false) {
   const button = document.createElement("button");
@@ -223,7 +270,7 @@ function drawStore() {
     }
     if (app.canInstall && (!app.installedVersion || app.hasUpdate)) {
       const text = storeInstalling === app.id ? "Installing…" : app.hasUpdate ? "Update" : "Install";
-      item.append(storeButton(app, text, "store-install", app.id, storeLoading || Boolean(storeInstalling)));
+      item.append(storeButton(app, text, "store-install", app.id, storeUpdating || Boolean(storeInstalling)));
     }
     results.append(item);
   });
@@ -264,12 +311,13 @@ bootTimer = setTimeout(finishSplash, 6200);
 splash.src = "splash.webp";
 send("ready");
 
-cards.forEach((card, index) => {
-  card.addEventListener("focus", () => { activeCard = index; });
-  card.addEventListener("click", () => {
-    if (card.dataset.app === "jukebox" && !messageHandler) window.tribox.showJukebox();
-    else send("open", card.dataset.app);
-  });
+homeApps.addEventListener("focusin", event => {
+  const card = event.target.closest(".app");
+  if (card) activeCard = card;
+});
+homeApps.addEventListener("click", event => {
+  const card = event.target.closest(".app");
+  if (card && !card.disabled) openHomeTile(card);
 });
 
 for (const eventName of ["pointermove", "pointerdown", "wheel"]) {

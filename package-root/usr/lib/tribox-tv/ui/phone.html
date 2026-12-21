@@ -25,7 +25,20 @@
         <button type="button" data-nav="back">‹ Back</button>
         <button type="button" id="tv-home">Home</button>
       </div>
+      <section id="phone-update" hidden aria-label="Tribox software update">
+        <button type="button" id="phone-update-button">Check for Tribox updates</button>
+        <p id="phone-update-status" role="status"></p>
+      </section>
       <!-- app tiles -->
+      <section id="phone-store" hidden aria-label="Trit Store">
+        <form id="store-tools" class="form-row">
+          <label for="phone-store-search" class="visually-hidden">Search Trit Store</label>
+          <input id="phone-store-search" type="search" placeholder="Search apps" maxlength="160">
+          <button type="submit">Search TV</button>
+        </form>
+        <div id="phone-store-apps"></div>
+        <p id="phone-store-status" role="status"></p>
+      </section>
       <details id="browser-tools">
         <summary>Open a web address</summary>
         <form id="address">
@@ -50,11 +63,6 @@
           </div>
         </form>
       </details>
-      <form id="store-tools" class="form-row" hidden>
-        <label for="phone-store-search" class="visually-hidden">Search Trit Store</label>
-        <input id="phone-store-search" type="search" placeholder="Search apps" maxlength="160">
-        <button type="submit">Search TV</button>
-      </form>
       <p id="link-status" role="status"></p>
     </div>
     <p id="connection" role="status">Connecting to Tribox…</p>

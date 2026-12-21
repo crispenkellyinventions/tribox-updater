@@ -3,7 +3,6 @@
 import logging
 import re
 import subprocess
-from pathlib import Path
 from threading import Thread
 
 from gi.repository import Gio, GLib, Gtk
@@ -12,13 +11,11 @@ from first_run import NM, ROOT, VAR, OnScreenKeyboard, Wifi
 from phone import lan_ip
 
 
-VERSION = Path(__file__).with_name("version.txt")
-UPDATE_UNIT = "tribox-update.service"
 LOGIN = "org.freedesktop.login1"
 
 
 class SettingsPanel(Gtk.Box):
-    def __init__(self, home, network_changed, running_version):
+    def __init__(self, home, network_changed, check_update, running_version):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.network_changed = network_changed
         self.networks = []
@@ -33,6 +30,15 @@ class SettingsPanel(Gtk.Box):
         self.pack_start(header, False, False, 0)
         self.home = self.button(header, "‹ Home", home)
         self.heading(header, "Settings")
+
+        update_row = Gtk.Box(spacing=12)
+        update_row.set_margin_start(22)
+        update_row.set_margin_end(22)
+        update_row.set_margin_bottom(8)
+        self.pack_start(update_row, False, False, 0)
+        self.update_button = self.button(update_row, "Check and install updates", check_update)
+        self.update_status = Gtk.Label(label=f"Tribox {running_version}", xalign=0, wrap=True)
+        update_row.pack_start(self.update_status, True, True, 0)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -69,8 +75,6 @@ class SettingsPanel(Gtk.Box):
         self.select_network()
 
         self.heading(self.form, "System")
-        self.update_status = self.label(f"Tribox {running_version}")
-        self.button(self.form, "Check and install updates", self.update)
         power = Gtk.Box(spacing=8)
         self.form.pack_start(power, False, False, 0)
         self.button(power, "Reboot", lambda *_: self.power("Reboot", "Reboot Tribox?"))
@@ -245,17 +249,9 @@ class SettingsPanel(Gtk.Box):
         self.run(self.network_status, "Connecting to Wi-Fi…", connect, self.show_network,
                  "Could not connect to Wi-Fi. Check the password and try again.")
 
-    def update(self, *_):
-        def install():
-            before = VERSION.read_text(encoding="ascii").strip()
-            subprocess.run(["/usr/bin/systemctl", "start", UPDATE_UNIT], check=True)
-            after = VERSION.read_text(encoding="ascii").strip()
-            if after != before:
-                return f"Tribox {after} installed. Return Home to reload the launcher."
-            return f"Tribox {after}. No update was installed."
-
-        self.run(self.update_status, "Checking GitHub for updates…", install,
-                 self.update_status.set_text, "The update could not finish. Check your connection and try again.")
+    def show_update(self, status, busy):
+        self.update_status.set_text(status)
+        self.update_button.set_sensitive(not busy)
 
     def power(self, method, question):
         dialog = Gtk.MessageDialog(transient_for=self.get_toplevel(), modal=True,

@@ -1,6 +1,11 @@
 # Tribox Updater
 
-The Tritium checks this GitHub repository about two minutes after Ubuntu boots and one hour after each run. It compares the published stable release with the installed Tribox package, downloads a newer release, verifies GitHub’s SHA-256 digest and the package metadata, and applies it with APT. The launcher reloads when Home is idle. The update job runs in the background and respects an APT hold.
+The Tritium checks this GitHub repository about two minutes after Ubuntu boots and one hour after each run. It compares the published stable release with the installed Tribox package, downloads a newer release, verifies GitHub’s SHA-256 digest and the package metadata, and applies it with APT. The launcher reloads at Home. The update job runs in the background and respects an APT hold.
+
+On Tribox TV 0.4.9 or later, use **Check for Tribox updates** on the paired
+phone remote or **Check and install updates** at the top of Settings on the
+TV. If the launcher reloads while the phone is paired, scan the current QR
+code on TV Home to reconnect.
 
 ## Install on the Tritium
 
@@ -43,10 +48,12 @@ The [updater](package-root/usr/lib/tribox-tv/updater.py), [systemd timer](packag
 
 ## Install music apps
 
-In Tribox TV 0.4.8 or later, select **Install** for Pandora or YouTube Music
-in Trit Store, then select **Open**. The first install downloads Chrome from
-Google's signed Ubuntu repository if needed. Use **Home** or **Back** on the
-paired phone remote to leave the music app.
+Select **Install** for Pandora or YouTube Music in Trit Store, then select
+**Open**. These buttons appear on the TV in 0.4.8 and on the paired phone
+after opening Trit Store in 0.4.9. Installed apps also appear on TV Home
+with their icons and open directly from their tiles. The first install
+downloads Chrome from Google's signed Ubuntu repository if needed. Use
+**Home** or **Back** on the paired phone remote to leave the music app.
 
 Store installations come from [Tribox-Apps](https://github.com/crispenkellyinventions/Tribox-Apps).
 Publish each app as `downloads/tribox-<id>_<version>_all.deb` and include

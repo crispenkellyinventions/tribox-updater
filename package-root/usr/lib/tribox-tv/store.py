@@ -18,6 +18,7 @@ APP_REPOSITORY = "crispenkellyinventions/Tribox-Apps"
 APP_CATALOG = "catalog.json"
 APP_RAW = f"https://raw.githubusercontent.com/{APP_REPOSITORY}/refs/heads/main"
 INSTALL_SOCKET = "/run/tribox-store-install.sock"
+UPDATE_REQUEST = "UPDATE"
 CHROME = "/usr/bin/google-chrome-stable"
 TOKEN_FILE = Path("/etc/tribox-tv/github-token")
 
@@ -97,11 +98,23 @@ def installed_versions():
 
 
 def request_install(app_id):
+    return installer_request(
+        app_id, "Installation is taking longer than expected. Refresh to check its status."
+    )
+
+
+def request_update():
+    return installer_request(
+        UPDATE_REQUEST, "The update is taking longer than expected. It can finish in the background."
+    )
+
+
+def installer_request(request, timeout_message):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(900)
             connection.connect(INSTALL_SOCKET)
-            connection.sendall(app_id.encode("ascii") + b"\n")
+            connection.sendall(request.encode("ascii") + b"\n")
             with connection.makefile("rb") as source:
                 response = json.loads(source.readline(2048))
         if (type(response["ok"]) is not bool or not isinstance(response["message"], str)
@@ -109,9 +122,9 @@ def request_install(app_id):
             raise ValueError
         return response["ok"], response["message"]
     except TimeoutError:
-        return False, "Installation is taking longer than expected. Refresh to check its status."
+        return False, timeout_message
     except (OSError, ValueError, KeyError, TypeError):
-        return False, "The Trit Store installer is unavailable. Restart Tribox and try again."
+        return False, "The Tribox installer is unavailable. Try again shortly."
 
 
 def fetch_catalog(repository, path):

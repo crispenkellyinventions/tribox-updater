@@ -286,7 +286,8 @@ class Tribox:
         if self.remote_input is None:
             try:
                 self.remote_input = RemoteInput()
-            except (OSError, ImportError) as error:
+            except Exception as error:
+                # Optional evdev devices may raise UInputError before the seat is ready.
                 logging.warning('Virtual remote input unavailable: %s', error)
         if self.pairing:
             self.pairing.set_input_ready(self.remote_input is not None)

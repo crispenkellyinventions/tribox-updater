@@ -1,0 +1,61 @@
+name: Publish verified Home repair
+on:
+  push:
+    branches: [h5-home-0.5.1]
+    paths: ['.github/workflows/home-repair.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require identical package to the tested ARM64 build
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH=1766000000
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/crispenkellyinventions/tribox-updater/5e96c39dc8322c3de13bde7f0bbdc6d8107c85f5/Tribox_TV_Update_0.5.0.deb -o original.deb
+          echo '8a66832cd135bdfaed9f57f684aba4326c8f8e5099f63538dab6b68616c4106e  original.deb' | sha256sum -c -
+          dpkg-deb -R original.deb pkg
+          sed -i 's/^Version: 0.5.0$/Version: 0.5.1/' pkg/DEBIAN/control
+          install -m755 package-root/DEBIAN/postinst pkg/DEBIAN/postinst
+          install -m755 package-root/usr/lib/tribox-tv/tribox.py pkg/usr/lib/tribox-tv/tribox.py
+          install -m644 package-root/usr/lib/tribox-tv/resume-r3.py pkg/usr/lib/tribox-tv/resume-r3.py
+          echo 0.5.1 > pkg/usr/lib/tribox-tv/version.txt
+          sed -i 's/--why=TV playback/"--why=TV playback"/' pkg/usr/lib/systemd/system/tribox-keep-awake.service
+          sh -n pkg/DEBIAN/postinst
+          if test -f pkg/DEBIAN/md5sums; then (cd pkg && find . -type f ! -path './DEBIAN/*' -printf '%P\0' | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums); fi
+          find pkg -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+          dpkg-deb --root-owner-group -Zxz --threads-max=1 -b pkg Tribox_TV_Update_0.5.1.deb
+          sha256sum Tribox_TV_Update_0.5.1.deb
+          echo '5ab3601454a53f082d934d8d965c0f6c373f80a8fdac8777ab18eeb8b9122583  Tribox_TV_Update_0.5.1.deb' | sha256sum -c -
+      - name: Publish stable repair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 5
+          prior=$(gh release view --json tagName -q .tagName)
+          dpkg --compare-versions "${prior#v}" lt 0.5.1
+          gh release create v0.5.1 Tribox_TV_Update_0.5.1.deb --target "$GITHUB_SHA" --title 'Tribox 0.5.1 • Home startup recovery' --notes 'Allows Home to start when the optional virtual keyboard is unavailable. Resumes an interrupted R3 setup after updating. Verified on an ARM64 virtual display, pending physical H5 confirmation.'
+      - name: Verify anonymous R3 download and package metadata
+        run: |
+          set -eu
+          dpkg-deb -x original.deb old
+          PYTHONPATH=old/usr/lib/tribox-tv python3 - <<'PY'
+          import updater as u, pathlib, time
+          github=u.GitHub("crispenkellyinventions/tribox-updater",None)
+          for i in range(10):
+              v,r=github.latest()
+              if v=='0.5.1':break
+              time.sleep(6)
+          assert v=='0.5.1',v
+          a=u.release_asset(r,v,'arm64')
+          path=pathlib.Path('received.deb')
+          github.download(a,path)
+          u.verify_package(path,v,'arm64')
+          assert path.read_bytes()==pathlib.Path(a.name).read_bytes()
+          print("R3 updater verified release",v)
+          PY

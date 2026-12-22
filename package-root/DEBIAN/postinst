@@ -45,5 +45,16 @@ case "${1:-}" in
         systemctl --no-block start tribox-update.timer
       fi
     fi
+    setup=/usr/lib/tribox-firstboot/setup.py
+    if [ -f "$setup" ] && [ "$(sha256sum "$setup" | cut -d' ' -f1)" = "1b8c27170e659b8edc60b26a3e4a16d835ecfc699ae713c2ed473548dcdea1e6" ]; then
+      install -m755 /usr/lib/tribox-tv/resume-r3.py "$setup.new"
+      mv -f "$setup.new" "$setup"
+      if [ -d /run/systemd/system ] && [ -e /var/lib/tribox-firstboot/packages-ok ] &&
+         [ -e /var/lib/tribox-tv/image-setup-complete ] && [ ! -e /var/lib/tribox-firstboot/complete ] &&
+         [ ! -e /run/tribox-pending ] && systemctl is-active --quiet tribox-firstboot.service; then
+        touch /run/tribox-resume-home
+        systemctl --no-block try-restart tribox-firstboot.service || true
+      fi
+    fi
     ;;
 esac

@@ -6,5 +6,5 @@ After=tribox-tv.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=Tribox --why=TV playback /usr/bin/sleep infinity
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=Tribox "--why=TV playback" /usr/bin/sleep infinity
 Restart=on-failure
